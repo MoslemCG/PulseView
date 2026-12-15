@@ -5,7 +5,7 @@ import {makeWidget,safeWidget,BASE_METRICS,metricMap} from '../ui/core/catalog.j
 import {builtins,firstSession,cleanSettings} from '../ui/core/presets.js';
 import {HistoryStore} from '../ui/core/history.js';
 import {format,formatText,esc} from '../ui/core/util.js';
-import {niceMax,decimate,rgba} from '../ui/core/charts.js';
+import {niceMax,decimate,rgba,axisLabel} from '../ui/core/charts.js';
 import {demoCatalog,demoSample} from '../ui/core/demo.js';
 import {requiredMetrics} from '../ui/core/widgets.js';
 
@@ -39,6 +39,39 @@ test('rate auto mode is bytes, scaled, never below KB/s; bits mode scales from K
 test('HTML labels are escaped before insertion',()=>assert.equal(esc('<script a="x">&'), '&lt;script a=&quot;x&quot;&gt;&amp;'));
 test('nice axis maximum follows 1/2/5 progression',()=>{assert.equal(niceMax(78e6),100e6);assert.equal(niceMax(201),500);assert.equal(niceMax(0),1);});
 test('chart envelope retains short spikes and missing samples',()=>{const pts=Array.from({length:1000},(_,t)=>({t,v:t===405?999:t===700?null:1}));const d=decimate(pts,80);assert.ok(d.some(p=>p.v===999));assert.ok(d.some(p=>p.v===null));assert.ok(d.length<pts.length);});
+test('a dense trace ends on the headline sample, even between two extrema',()=>{
+    const points=[3,1,7,5,12,10,11].map((v,t)=>({t,v}));
+    assert.deepEqual(decimate(points,2,t=>t<4?0:1).map(p=>p.v),[3,1,7,12,10,11]);
+    const flat=points.map(p=>({...p,v:11}));
+    assert.equal(decimate(flat,2).at(-1),flat.at(-1));
+});
+test('fractional capacity and rate ticks use the displayed units',()=>{
+    assert.equal(axisLabel(11.75*2**30,'bytes','auto'),'11.75 GiB');
+    assert.equal(axisLabel(12*2**30,'bytes','auto'),'12 GiB');
+    assert.equal(axisLabel(125000,'B/s','MB/s'),'0.125 MB/s');
+    assert.equal(axisLabel(31250,'B/s','Mbps'),'0.25 Mbps');
+    assert.equal(axisLabel(250,'B/s','auto'),'0.25 KB/s');
+});
+test('headline and hover share one sample per timestamp and recover from clock changes',()=>{
+    const h=new HistoryStore();
+    for (const [timestamp,a] of [[1000,9],[1000,8],[900,7]]) {
+        h.add({timestamp,values:{a}});
+        assert.deepEqual(h.get('a'),[{t:timestamp,v:a}]);
+        assert.equal(h.value('a'),a);
+    }
+    h.add({timestamp:1200,values:{b:5}});
+    assert.equal(h.value('a'),null);
+});
+test('Internet is explicit, uses separate histories and preserves the network pair',()=>{
+    const original=makeWidget('net.download','network');
+    const metrics=['net.adapter.A.download','net.adapter.A.upload'];
+    for (const flag of [undefined,false,1,'true',true]) {
+        const w=safeWidget({...original,metrics,internetOnly:flag});
+        assert.deepEqual(requiredMetrics(w,metricMap()),flag===true?['net.internet.download','net.internet.upload']:metrics);
+        assert.deepEqual(w.metrics,metrics);
+    }
+    assert.deepEqual(requiredMetrics(original,metricMap()),['net.download','net.upload','net.received','net.sent']);
+});
 test('gradient hex parsing is bounded and deterministic',()=>{assert.equal(rgba('#ff0080',.3),'rgba(255,0,128,0.3)');assert.equal(rgba('#abc',1),'rgba(170,187,204,1)');});
 test('catalog metric IDs are unique',()=>assert.equal(new Set(BASE_METRICS.map(m=>m.id)).size,BASE_METRICS.length));
 test('all-core subscription includes every logical processor',()=>{const catalog=new Map(demoCatalog().metrics.map(m=>[m.id,m]));assert.equal(requiredMetrics(makeWidget('cpu.usage','cores'),catalog).length,24);});

@@ -21,8 +21,8 @@ if(PULSEVIEW_BUILD_APP)
   enable_language(RC)
   include(cmake/Dependencies.cmake)
   add_executable(PulseView WIN32
-    native/main.cpp native/Application.cpp native/WebViewHost.cpp
-    native/Telemetry.cpp native/PdhQuery.cpp native/Nvml.cpp
+    native/main.cpp native/Application.cpp native/WebViewHost.cpp native/ClipboardImage.cpp
+    native/Telemetry.cpp native/InternetTraffic.cpp native/PdhQuery.cpp native/Nvml.cpp
     native/Storage.cpp native/WinUtil.cpp native/app.rc)
   target_include_directories(PulseView PRIVATE native "${CMAKE_BINARY_DIR}/generated" "${PULSEVIEW_JSON_INCLUDE_DIR}" "${PULSEVIEW_WEBVIEW2_INCLUDE}")
   target_compile_definitions(PulseView PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0A00)
@@ -30,7 +30,7 @@ if(PULSEVIEW_BUILD_APP)
   target_link_options(PulseView PRIVATE /MANIFEST:NO)
   target_link_libraries(PulseView PRIVATE "${PULSEVIEW_WEBVIEW2_LOADER}"
     user32 gdi32 shell32 shlwapi ole32 oleaut32 uuid advapi32 dwmapi dcomp dxgi
-    pdh psapi iphlpapi ws2_32 version)
+    pdh psapi iphlpapi ws2_32 version windowscodecs)
   set_target_properties(PulseView PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
   # Always copy on build, even when only HTML/CSS/JS changed.
   add_custom_target(pulseview_ui ALL

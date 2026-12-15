@@ -31,6 +31,18 @@ export function format(value, unit = '%', style = 'auto', precision = 1) {
     return { number: value.toFixed(['count', 'rpm'].includes(unit) ? 0 : precision), unit: unit === 'count' ? '' : unit };
 }
 export function formatText(value, unit, style = 'auto', precision = 1) { const f = format(value, unit, style, precision); return `${f.number}${f.unit === '%' ? '' : ' '}${f.unit}`.trim(); }
+/** Shared memory/rate precision for the current number, ticks and sample inspection. */
+export function reading(value, unit, style) {
+    if (!Number.isFinite(value) || (unit !== 'bytes' && unit !== 'B/s')) return format(value, unit, style);
+    const f = format(value, unit, style, 9);
+    const n = Number(f.number);
+    f.number = Math.abs(n) < 1 ? String(Number(n.toPrecision(3))) : n.toFixed(2);
+    return f;
+}
+export function readingText(value, unit, style) {
+    const f = reading(value, unit, style);
+    return `${f.number}${f.unit === '%' ? '' : ' '}${f.unit}`.trim();
+}
 export function downloadJson(name, obj) {
     const a = document.createElement('a');
     const url = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' }));

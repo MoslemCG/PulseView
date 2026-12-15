@@ -26,6 +26,7 @@ Primary documentation consulted for the source design. These links explain API b
 - Commit/cache/pool information: https://learn.microsoft.com/en-us/windows/win32/api/psapi/nf-psapi-getperformanceinfo
 - Processor topology: https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getlogicalprocessorinformationex
 - Interface counters: https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getiftable2
+- Local interface prefixes and ETW session permissions are documented in [GetUnicastIpAddressTable](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getunicastipaddresstable) and [StartTraceW](https://learn.microsoft.com/en-us/windows/win32/api/evntrace/nf-evntrace-starttracew). Event layouts follow the installed Windows manifest for Microsoft-Windows-Kernel-Network, version 0, events 10/11, 26/27, 42/43 and 58/59.
 - Default route table: https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getipforwardtable2
 - NVIDIA NVML API: https://docs.nvidia.com/deploy/nvml-api/nvml-api-reference.html
 - NVIDIA NVML declarations consulted for read-only ABI compatibility: https://github.com/NVIDIA/nvidia-settings/blob/main/src/nvml.h

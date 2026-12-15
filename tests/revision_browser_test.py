@@ -224,6 +224,81 @@ with sync_playwright() as pw:
     about_action.click();settle(page)
     check(page.locator('#about-version').inner_text()=='PulseView '+expected_version,'Charts-only context menu opens the installed version dialog')
     page.keyboard.press('Escape');page.keyboard.press('Escape');settle(page)
+    # Force thousands of points into a short plot, with the last point between extrema.
+    page.set_viewport_size({'width':440,'height':320})
+    for metric,capacity in [('gpu.vram.used',24),('memory.used',64)]:
+        single(page,{'metric':metric,'historySeconds':3600})
+        page.locator('#compress-button').click();settle(page)
+        page.evaluate('''id=>{
+            const p=window.__pulseview, t=Date.now(); p.store.clear();
+            for(let i=3600;i>0;i--)p.store.add({timestamp:t-1000*i,values:{[id]:(i%2?12:10)*2**30}});
+            p.bridge.emit('metrics',{timestamp:t,values:{[id]:11.25*2**30}});
+        }''',metric);settle(page)
+        pixel=page.evaluate('''n=>{
+            const c=document.querySelector('.pane canvas'), d=window.__pulseview.state.chartDebug[0].plot;
+            return [...c.getContext('2d').getImageData(d.x+d.width+1,Math.floor(d.y+d.height*(1-11.25/n)),1,1).data]
+        }''',capacity)
+        check(page.locator('.primary-value strong').inner_text()=='11.25' and pixel[3]>160,
+              metric+' live marker is at the headline value on a dense Canvas trace')
+        hover(page,0,1)
+        check((state(page,'chartDebug')[0]['hover'] or {}).get('text')=='11.25 GiB',metric+' final sample matches the headline')
+        page.mouse.move(1,1)
+    page.set_viewport_size({'width':760,'height':560})
+    single(page,{'type':'network','metric':'net.download','unit':'Mbps','metrics':['net.download','net.upload']})
+    page.evaluate("window.__pulseview.showWidgetSettings('test-leaf')")
+    page.select_option('select[name=traffic]','internet')
+    check(page.locator('[name=metrics]').is_hidden(),'Internet mode uses its own pair and leaves configured series intact')
+    page.locator('#apply-widget').click();settle(page)
+    page.evaluate("""()=>{const p=window.__pulseview;p.store.clear();p.bridge.emit('metrics',{timestamp:Date.now(),values:{
+        'net.download':90e6,'net.upload':80e6,'net.internet.download':1250000,'net.internet.upload':31250
+    }})}""");settle(page)
+    check(page.locator('.read-value').inner_text()=='10.00 Mbps' and page.locator('.write-value').inner_text()=='0.25 Mbps'
+          and 'LAN excluded' in page.locator('.widget-footer').inner_text(),'Filtered headline and footer use only Internet data')
+    check(state(page,'chartDebug')[0]['points'][-1]['v']==1250000 and state(page,'current.layout.widget.internetOnly'),
+          'Filtered trace uses raw public-peer bytes and choice is stored in the workspace')
+    page.evaluate("""()=>window.__pulseview.bridge.emit('metrics',{timestamp:Date.now(),values:{
+        'net.download':90e6,'net.upload':80e6,'net.internet.download':null,'net.internet.upload':null}})""");settle(page)
+    check(page.locator('.read-value').inner_text()=='—' and page.locator('.write-value').inner_text()=='—',
+          'Unavailable Internet data never falls back to interface traffic')
+    page.evaluate("""()=>window.__pulseview.bridge.emit('catalog',{metrics:[
+        {id:'net.internet.download',available:false,reason:'Windows denied tracing access.'},
+        {id:'net.internet.upload',available:false,reason:'Windows denied tracing access.'}]})""");settle(page)
+    check(page.locator('.empty-provider').inner_text()=='Windows denied tracing access.' and page.locator('.chart-box').is_hidden(),
+          'Denied Windows tracing shows one explanation without a misleading empty scale')
+    page.evaluate("""()=>window.__pulseview.bridge.emit('catalog',{metrics:[
+        {id:'net.internet.download',available:true,unit:'B/s',color:'net'},
+        {id:'net.internet.upload',available:true,unit:'B/s',color:'upload'}]})""");settle(page)
+    check(page.locator('.chart-box').is_visible() and page.locator('.widget-footer').is_visible()
+          and not page.locator('.empty-provider').count(),'Internet chart recovers when the physical adapter returns')
+    page.evaluate("window.__pulseview.showWidgetSettings('test-leaf')")
+    page.select_option('select[name=traffic]','interface')
+    page.locator('#apply-widget').click();settle(page)
+    check(page.locator('.read-value').inner_text()=='720.00 Mbps' and page.locator('.write-value').inner_text()=='640.00 Mbps',
+          'Switching back restores the original network pair')
+    # Intercept native-only actions without replacing the browser clipboard or restarting the test process.
+    page.evaluate("""()=>{
+        const b=window.__pulseview.bridge, call=b.call.bind(b);
+        window.actionLog=[];
+        b.call=(method,params)=>{
+            if(!['app.restart','window.copyImage'].includes(method))return call(method,params);
+            window.actionLog.push({method,params,menuOpen:!!document.querySelector('.context-menu')});
+            return Promise.resolve({});
+        };
+    }""")
+    page.locator('.pane').first.click(button='right');settle(page)
+    shot(page,'window-actions.png')
+    page.get_by_role('menuitem',name='Copy image to clipboard',exact=True).click();settle(page)
+    check(page.evaluate("actionLog.length===1 && actionLog[0].method==='window.copyImage' && !actionLog[0].menuOpen && !actionLog[0].params"),
+          'Screenshot command is sent once after hiding the menu and accepts no arbitrary image or path')
+    page.locator('.statusbar').click(button='right');settle(page)
+    check(page.get_by_role('menuitem',name='Restart',exact=True).is_visible(),'Window actions are available outside the pane too')
+    page.keyboard.press('Escape');page.keyboard.press('Control+Shift+C');settle(page)
+    page.locator('.pane').first.click(button='right');settle(page)
+    page.get_by_role('menuitem',name='Restart',exact=True).click();settle(page)
+    check(page.evaluate("""()=>{const r=actionLog[1];return actionLog.length===2 && r.method==='app.restart' &&
+        r.params.session.settings.chromeHidden && !r.params.session.builtin && !r.menuOpen &&
+        JSON.stringify(r.params.session.layout)===JSON.stringify(window.__pulseview.state.current.layout)}"""),
+          'Restart includes the current draft and Charts-only state without saving over a named preset')
     check(not errors,'No uncaught JavaScript errors in revision interaction suite')
     result={'passed':len(checks),'checks':checks,'javascriptErrors':errors,'environment':'Actual frontend, headless Chromium, trusted-asset harness with simulated readings. No native Windows execution.'}
     (OUTPUT/'revision-browser-test-results.json').write_text(json.dumps(result,indent=2),encoding='utf-8')

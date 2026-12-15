@@ -195,7 +195,7 @@ function renderNode(n) {
     const pane = document.createElement('section');
     pane.className = `pane${selected === n.id ? ' selected' : ''}${focused === n.id ? ' focused' : ''}`;
     pane.dataset.pane = n.id;
-    const w = n.widget && safeWidget(n.widget), d = w ? catalog.get(w.metric) : null, title = w ? widgetTitle(w, catalog) : 'Empty pane';
+    const w = n.widget && safeWidget(n.widget), d = w ? catalog.get(w.type === 'network' ? requiredMetrics(w, catalog)[0] : w.metric) : null, title = w ? widgetTitle(w, catalog) : 'Empty pane';
     pane.setAttribute('aria-label', title);
     const device = w?.type === 'cores' ? `${system.physicalCores || '—'} cores / ${system.logicalProcessors || '—'} threads` : w?.type === 'comparison' ? 'MULTI-SERIES' : d?.device || '';
     pane.innerHTML = `<div class="pane-header"><span class="pane-icon" style="color:${w ? themeColor(d?.color || 'cpu') : 'var(--faint)'}">${icon(w ? widgetIcon(w, catalog) : 'plus')}</span><span class="pane-title" title="${esc(title)} · Double-click to focus">${esc(title)}</span><span class="pane-device" title="${esc(device)}">${esc(device)}</span><div class="pane-tools"><button class="pane-grip" title="Drag to exchange widgets" aria-label="Move widget">${icon('grip')}</button></div>${w?.type === 'cores' ? `<span class="grid-size" title="Chart columns · empty = automatic · rows follow"><button data-step="-1" aria-label="Fewer columns">−</button><input data-grid="coreColumns" type="number" min="1" max="32" placeholder="auto" aria-label="Columns" value="${w.coreColumns || ''}"><button data-step="1" aria-label="More columns">+</button></span>` : ''}</div><div class="pane-content"></div>`;
@@ -358,6 +358,29 @@ function equalize(id) {
     const r = el?.getBoundingClientRect();
     mutate(t => { equalizeGroup(t, id, r ? (top.axis === 'x' ? r.width : r.height) : 0); return t; });
 }
+async function copyWindowImage() {
+    // Let WebView2 present the frame without the dismissed context menu.
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    await bridge.call('window.copyImage');
+    toast('Image copied to clipboard');
+}
+async function restartApp() {
+    queueSession.cancel();
+    const session = { ...current, settings, builtin: false };
+    try {
+        await bridge.call('app.restart', { session });
+    } catch (error) {
+        queueSession();
+        throw error;
+    }
+}
+function appMenuItems() {
+    return [
+        { text: 'Copy image to clipboard', icon: 'image', action: copyWindowImage },
+        { text: 'Restart', icon: 'restart', action: restartApp },
+        { text: `About PulseView v${APP_VERSION}`, icon: 'keyboard', action: showHelp },
+    ];
+}
 function paneMenu(id, x, y) {
     selectPane(id);
     const n = find(current.layout, id), p = parent(current.layout, id), locked = settings.layoutLocked;
@@ -375,7 +398,7 @@ function paneMenu(id, x, y) {
         { text: 'Rotate parent split', icon: 'restore', disabled: locked || !p, action: () => mutate(t => { find(t, p.id).axis = p.axis === 'x' ? 'y' : 'x'; return t; }) },
         { separator: true }, { text: 'Clear widget', icon: 'minus', disabled: locked, action: () => mutate(t => { find(t, id).widget = null; return t; }) },
         { text: 'Remove cell', icon: 'trash', disabled: locked, action: () => mutate(t => remove(t, id)) },
-        { separator: true }, { text: `About PulseView v${APP_VERSION}`, icon: 'keyboard', action: showHelp }], x, y);
+        { separator: true }, ...appMenuItems()], x, y);
 }
 function showModal(title, subtitle, body, footer = '', { floating = false } = {}) {
     closeMenu();
@@ -434,6 +457,7 @@ function showWidgetSettings(id) {
     const colorKeys = ['auto', 'gpu', 'vram', 'cpu', 'ram', 'net', 'upload', 'copy'];
     showModal('Widget settings', titleFor(id), `<form id="widget-form" class="form-grid">
  <label class="full">Custom title<input name="title" maxlength="100" value="${esc(w.title)}" placeholder="Automatic metric name"></label>
+ ${w.type === 'network' ? `<label class="full">Traffic<select name="traffic">${options([['interface', 'Network · include LAN'], ['internet', 'Internet only · exclude LAN']], w.internetOnly ? 'internet' : 'interface')}</select><small class="field-hint">Internet counts public TCP/UDP on physical adapters, skipping virtual VPN copies. LAN proxies and other protocols may be missed. Requires Windows tracing permission.</small></label>` : ''}
  <label>Visualization<select name="chart">${options([['area', 'Gradient area'], ['line', 'Line'], ['bars', 'Bars'], ['meter', 'Meter + line'], ['number', 'Number only']], w.chart)}</select></label>
  <label>History (seconds · 0 = app setting)<input name="historySeconds" type="number" min="0" max="3600" value="${w.historySeconds}"></label>
  <label>Color token<select name="color">${options(colorKeys.map(c => [c, c === 'auto' ? 'Automatic / theme' : c.toUpperCase()]), w.color)}</select></label>
@@ -449,6 +473,15 @@ function showWidgetSettings(id) {
  ${['comparison', 'network', 'disk'].includes(w.type) ? `<label class="full">Chart series ${w.type === 'comparison' ? '(up to 12)' : '(first 2 are used)'}<select name="metrics" multiple class="series-select">${[...catalog.values()].map(m => `<option value="${esc(m.id)}" ${(w.metrics.length ? w.metrics : w.type === 'network' ? ['net.download', 'net.upload'] : ['disk.read', 'disk.write']).includes(m.id) ? 'selected' : ''}>${esc(m.label)} · ${esc(m.device || m.category)}</option>`).join('')}</select><small class="field-hint">Ctrl+click to select several. Different units are explicitly normalized.</small></label>` : ''}
  <div class="full">${[['grid', 'Show grid'], ['axes', 'Show axes'], ['stats', 'Show statistics footer'], ...(w.type === 'comparison' ? [['legend', 'Show series legend'], ['normalized', 'Normalize series to 0–100%']] : [])].map(([key, title]) => `<div class="toggle-row"><label for="w-${key}">${title}</label><input id="w-${key}" name="${key}" type="checkbox" ${w[key] ? 'checked' : ''}></div>`).join('')}</div>
  </form>`, `<button id="reset-chart-style" class="btn">Use skin chart style</button><div class="title-spacer"></div><span id="widget-error" class="form-error"></span><button class="btn" data-close>Cancel</button><button id="apply-widget" class="btn primary">Apply</button>`);
+    if (w.type === 'network') {
+        const traffic = $('#widget-form [name=traffic]', modal);
+        traffic.onchange = () => {
+            const series = $('#widget-form [name=metrics]', modal);
+            series.disabled = traffic.value === 'internet';
+            series.closest('label').hidden = series.disabled;
+        };
+        traffic.onchange();
+    }
     $('#reset-chart-style', modal).onclick = () => {
         const f = $('#widget-form', modal);
         for (const [key, value] of Object.entries({ color: 'auto', lineColor: '', gradientColor: '', lineWidth: 1.5, fillOpacity: DEFAULT_FILL_OPACITY })) f.elements.namedItem(key).value = String(value);
@@ -467,7 +500,8 @@ function showWidgetSettings(id) {
             next[key] = data.has(key);
         if (w.type === 'comparison')
             next.normalized = data.has('normalized');
-        if (['comparison', 'network', 'disk'].includes(w.type)) {
+        if (w.type === 'network') next.internetOnly = data.get('traffic') === 'internet';
+        if (['comparison', 'network', 'disk'].includes(w.type) && !(w.type === 'network' && next.internetOnly)) {
             next.metrics = data.getAll('metrics');
             if (!next.metrics.length)
                 throw new Error('Select at least one series.');
@@ -774,8 +808,11 @@ document.addEventListener('keydown', withErrors(async (e) => {
         await togglePause();
     }
 }));
-document.addEventListener('contextmenu', e => { if (!e.target.closest('input,textarea'))
-    e.preventDefault(); });
+document.addEventListener('contextmenu', e => {
+    if (e.defaultPrevented || e.target.closest('input,textarea')) return;
+    e.preventDefault();
+    if (!modal.open && !e.target.closest('.context-menu')) showMenu(appMenuItems(), e.clientX, e.clientY);
+});
 bridge.on('catalog', data => {
     if (!data?.metrics)
         return;

@@ -26,6 +26,7 @@ public:
  void Visible(bool visible);
  void Opacity(double opacity);
  void Post(const Json& message);
+ void CopyImage(const std::string& requestId);
  bool Mouse(UINT message,WPARAM wparam,LPARAM lparam);
  bool Cursor();
  std::string RuntimeVersion()const{return runtime_;}
@@ -36,6 +37,7 @@ private:
  void Secure();
  void Fail(const std::string& message)noexcept;
  HWND hwnd_=nullptr;bool closing_=false,tracking_=false;double opacity_=1;
+ bool copying_=false;
  std::deque<std::function<void()>> deferred_;
  MessageHandler onMessage_;FailureHandler onFailure_;std::string runtime_;
  Microsoft::WRL::ComPtr<ICoreWebView2Environment> environment_;

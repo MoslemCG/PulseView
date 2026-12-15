@@ -7,6 +7,7 @@ export function demoCatalog() {
     const metrics = BASE_METRICS.map(x => ({ ...x, available: x.id !== 'gpu.cuda', reason: x.id === 'gpu.cuda' ? 'Demo driver exposes Compute, not a separately identifiable CUDA engine' : '', device: x.category === 'CPU' ? 'AMD Ryzen 9 5900X' : x.category === 'GPU' || x.category === 'NVIDIA' ? 'NVIDIA GeForce RTX 4090' : x.category === 'Memory' ? '64 GiB DDR4' : x.category === 'Network' ? 'Ethernet · 2.5 Gbps' : 'NVMe SSD' }));
     metrics.find(x => x.id === 'gpu.vram.used').max = 24 * GiB;
     metrics.find(x => x.id === 'memory.used').max = 64 * GiB;
+    for (const m of metrics) if (m.id.startsWith('net.internet.')) m.device = 'Public peers · Physical adapters';
     for (let i = 0; i < 24; i++)
         metrics.push({ id: `cpu.logical.0.${i}`, label: `Logical processor ${i}`, category: 'CPU', unit: '%', max: 100, color: 'cpu', source: 'Simulated processor-time counter', available: true, device: 'AMD Ryzen 9 5900X', group: 'logical' });
     for (const [name, type] of [['3D', '3d'], ['Compute_0', 'compute'], ['Copy', 'copy'], ['VideoDecode', 'decode']])
@@ -30,6 +31,8 @@ export function demoSample(timestamp) {
         'disk.read': Math.max(0, wave(t, 170e6, .13, 100e6) + noise(40e6)), 'disk.write': Math.max(0, wave(t, 54e6, .17, 30e6) + noise(20e6)),
         'disk.active': 18 + noise(12), 'disk.latency': .23 + random() * .2, 'disk.queue': 1, 'disk.readIops': 1240 + noise(400), 'disk.writeIops': 380 + noise(100),
     };
+    vals['net.internet.download'] = vals['net.download'] * .72;
+    vals['net.internet.upload'] = vals['net.upload'] * .6;
     for (let i = 0; i < 24; i++)
         vals[`cpu.logical.0.${i}`] = Math.max(0, Math.min(100, cpu + (Math.sin(t * .13 + i * 2) + Math.sin(t * .39 + i)) * 12 + noise(18)));
     for (const type of ['3d', 'compute', 'copy', 'decode'])

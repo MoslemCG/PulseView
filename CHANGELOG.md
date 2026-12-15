@@ -1,5 +1,11 @@
 # PulseView source changelog
 
+## 1.2.0 — 16 December 2026
+
+- Fixed dense chart rendering so the latest point, hover reading and headline agree.
+- Added an opt-in Internet view for public TCP/UDP rates on physical adapters. It filters LAN traffic and skips virtual VPN copies. Existing Network panes retain their settings.
+- Added **Restart** and **Copy image to clipboard** to the right-click menu.
+
 ## 1.1.1 — 22 October 2026
 
 - Made About discoverable with a labeled footer button containing the version.

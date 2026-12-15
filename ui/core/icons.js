@@ -1,5 +1,7 @@
 // Original stroke-only SVG icon set. No font, icon package, or external asset dependency.
 const paths = {
+    image: 'M3 4h18v16H3z M3 16l5-5 4 4 3-3 6 6 M15 8a1 1 0 1 0 2 0 1 1 0 1 0-2 0',
+    restart: 'M4 10a8 8 0 1 1 1 7 M4 4v6h6',
     pulse: 'M2 13h4l3-8 4 15 4-12 2 5h3',
     cpu: 'M7 7h10v10H7z M9 2v4m6-4v4M9 18v4m6-4v4M2 9h4m-4 6h4m12-6h4m-4 6h4',
     gpu: 'M3 6h17v12H3z M20 9h2m-2 6h2M6 18v3m4-3v3M7 10h5v5H7zm8 0h2m-2 4h2',

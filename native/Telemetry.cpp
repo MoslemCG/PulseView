@@ -4,6 +4,7 @@
 #include "PdhQuery.h"
 #include "Nvml.h"
 #include "TelemetryMath.h"
+#include "InternetTraffic.h"
 #include "MetricDefinitions.h"
 #include <iphlpapi.h>
 #include <netioapi.h>
@@ -49,6 +50,10 @@ public:
   for(auto&d:Json::parse(kMetricDefinitions))definitions_[d["id"].get<std::string>()]=d;
   system_["cpu"]=CpuName();system_["physicalCores"]=PhysicalCores();system_["logicalProcessors"]=GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
   InitCounters();DiscoverGpu();InitCpuDefinitions();Json initial=Json::object();ReadMemory(initial);
+  for(const auto* id:{"net.internet.download","net.internet.upload"}){
+   DeviceAlias(id,"Public peers · Physical adapters");
+   Availability(id,false,"Select to start Internet tracing");
+  }
   for(auto&[id,d]:definitions_){if(id.rfind("nvidia.",0)==0){d["source"]="NVIDIA NVML (read-only)";d["available"]=nvml_.Available();d["reason"]=nvml_.Available()?"Waiting for first sample":"NVML not installed, not supported, or no NVIDIA GPU";}}
  }
  Json Collect(const std::set<std::string>&interests,double interval,bool forceAll){
@@ -62,6 +67,18 @@ public:
   if(m)ReadMemory(values);
   if(g){if(start-lastDiscovery_>std::chrono::seconds(20)){DiscoverGpu();lastDiscovery_=start;}gpu_.Collect();ReadGpu(values);}else gpu_.ResetBaseline();
   if(n)ReadNetwork(values,start);else netPrevious_.clear();
+  // Discovery must never activate the optional system-wide event provider.
+  if(interests.contains("net.internet.download") || interests.contains("net.internet.upload")){
+   const auto sample=internet_.Read();
+   Set("net.internet.download",sample.download,values);
+   Set("net.internet.upload",sample.upload,values);
+   for(const auto* id:{"net.internet.download","net.internet.upload"}) Availability(id,sample.error.empty(),sample.error);
+   system_["internet"]=sample.error.empty()?"Public TCP/UDP · Physical adapters":sample.error;
+  }else if(system_.contains("internet")){
+   internet_.Stop();
+   system_.erase("internet");
+   for(const auto* id:{"net.internet.download","net.internet.upload"}) Availability(id,false,"Select to start Internet tracing");
+  }
   if(d){disk_.Collect();ReadDisks(values);}else disk_.ResetBaseline();
   if(nv)ReadNvidia(values);
   const auto timestamp=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -71,9 +88,10 @@ public:
   diagnostics_={{"providers",{{"cpuCounters",cpu_.Has("cores")},{"gpuEngines",gpu_.Has("engines")},{"gpuMemory",gpu_.Has("dedicated")},{"diskCounters",disk_.Has("read")},{"nvmlLoaded",nvml_.Available()}}},{"gpuAdapters",gpus_.size()},{"knownGpuEngines",engines_.size()},{"metricCount",definitions_.size()},{"requestedMetrics",interests.size()},{"refreshSeconds",interval},{"sampleWorkMs",std::chrono::duration<double,std::milli>(Clock::now()-start).count()},{"system",system_},{"notes",notes_}};
   return packet;
  }
- void Reset(){cpu_.ResetBaseline();gpu_.ResetBaseline();disk_.ResetBaseline();netPrevious_.clear();last_={};}
+ void Reset(){internet_.Stop();cpu_.ResetBaseline();gpu_.ResetBaseline();disk_.ResetBaseline();netPrevious_.clear();last_={};}
  Json Diagnostics()const{return diagnostics_;}
 private:
+ InternetTraffic internet_;
  PdhQuery cpu_,gpu_,disk_;Nvml nvml_;std::map<std::string,Json>definitions_;Json system_=Json::object(),notes_=Json::array(),diagnostics_=Json::object();
  std::vector<GpuDevice>gpus_;std::map<std::string,Engine>engines_;std::map<std::uint64_t,NetPrevious>netPrevious_;std::string primaryGpu_,lastSignature_;Clock::time_point last_{},lastDiscovery_{};
  void Set(const std::string&id,const Json&v,Json&values){values[id]=v;}
@@ -90,7 +108,7 @@ private:
   if(!gpu_.Has("engines"))notes_.push_back("GPU Engine performance counters unavailable. WDDM GPU utilization will show unavailable.");
   notes_.push_back("Compute is not an isolated CUDA percentage. A CUDA widget requires a driver-exposed CUDA-named engine.");
   notes_.push_back("Memory counters are whole-adapter WDDM counters; QueryVideoMemoryInfo is intentionally not used for global VRAM.");
-  notes_.push_back("Network counters include all traffic on the chosen default-route interface, not only Internet traffic.");
+  notes_.push_back("Internet estimates public TCP/UDP on physical adapters with a 1.25 s delay. Private relays and non-TCP/UDP tunnels may be missing.");
  }
  void InitCpuDefinitions(){
   for(const auto*id:{"cpu.usage","cpu.utility","cpu.frequency"})DeviceAlias(id,system_["cpu"].get<std::string>());
@@ -196,7 +214,9 @@ void Telemetry::Run(){
   Collector collector;unsigned initialSamples=0;auto nextDiscovery=Clock::now()+std::chrono::seconds(30);int discoverySamples=0;
   while(true){
    double seconds;bool reset;std::uint64_t revision;std::set<std::string>interests;
-   {std::unique_lock lock(mutex_);cv_.wait(lock,[&]{return stopping_||!paused_;});if(stopping_)break;seconds=seconds_;interests=interests_;revision=revision_;reset=reset_;reset_=false;}
+   {std::unique_lock lock(mutex_);
+    if(paused_){lock.unlock();collector.Reset();lock.lock();}
+    cv_.wait(lock,[&]{return stopping_||!paused_;});if(stopping_)break;seconds=seconds_;interests=interests_;revision=revision_;reset=reset_;reset_=false;}
    if(reset)collector.Reset();
    if(Clock::now()>=nextDiscovery){discoverySamples=2;nextDiscovery=Clock::now()+std::chrono::seconds(30);}
    try{auto packet=collector.Collect(interests,seconds,initialSamples++<2||discoverySamples>0);if(discoverySamples>0)--discoverySamples;{std::lock_guard lock(mutex_);diagnostics_=collector.Diagnostics();}sink_(std::move(packet));}catch(const std::exception&e){Log(std::string("Telemetry sample: ")+e.what());}

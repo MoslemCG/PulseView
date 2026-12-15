@@ -1499,6 +1499,17 @@ dialog.floating .modal-header { cursor:move; user-select:none; padding:10px 12px
 .dual-values strong {
   font-size:clamp(13px,7cqw,23px)
 }
+.multi-legend.empty-provider {
+  height:auto;
+  flex:1;
+  text-align:center
+}
+@container (max-width: 185px) {
+  .compact .primary-value strong, .primary-value strong { font-size:clamp(18px,13cqw,24px) }
+  .primary-value span { font-size:11px }
+  .dual-values { gap:4px }
+  .dual-values strong { font-size:clamp(10px,7.2cqw,13px) }
+}
 .core-tile {
   min-width:52px
 }

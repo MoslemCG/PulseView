@@ -1,5 +1,11 @@
 # Windows acceptance checklist — not yet executed
 
+16 December 2026 local check: isolated off-screen and visible WebView2 hosts showed live physical
+RAM, WDDM VRAM and interface rates on a compressed axis. Internet tracing was
+denied for the ordinary user and displayed a permission message with unavailable
+values. All eight marker checks on two live captures were within one pixel.
+See `TEST_REPORT.md` for the scope of this check. Full acceptance is pending.
+
 22 October 2026 update: the documented VS2022 Release preset, both native CTest
 cases and packaging passed on GitHub run 39824960646. The version-display change
 also passed a fresh local MSVC Release build, both native tests and portable CTest.
@@ -51,6 +57,9 @@ below remain pending; do not infer GPU, DPI or overlay correctness from CI.
 - [ ] Non-NVIDIA GPU, multiple adapters, integrated-only GPU, missing/disabled PDH counters and unavailable NVML produce labelled unavailable values, not zeros/dummy data.
 - [ ] Explicit device selection remains associated with the intended hardware across relaunch; document identical-adapter identity limitations.
 - [ ] Network receive/transmit Mbps conversion, actual elapsed-time rates, NIC down/up, default route/VPN change, counter reset and LAN traffic all behave honestly.
+- [ ] With tracing permission, compare simultaneous Network and Internet panes during LAN-only transfers and public TCP/UDP transfers. Check both directions, IPv6, VPNs and pause/resume. Verify trace teardown on exit.
+- [ ] Compare direct, local proxy, full and split VPN transfers with independent physical adapter deltas. Verify that the client loopback and inner tunnel copies do not increase Internet rates. Check a reconnect during transfer and recovery after losing the physical address.
+- [x] Isolated Windows checks for a process restart with an edited session and a menu-free image copied to a separate Windows clipboard. See `TEST_REPORT.md` for test boundaries.
 - [ ] Disk read/write/active/latency and volume capacity remain distinct; unavailable counters do not crash.
 - [ ] Pause/sleep/resume produces fresh baselines and gaps instead of huge spikes or fabricated continuity.
 

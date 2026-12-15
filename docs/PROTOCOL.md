@@ -27,6 +27,8 @@ IDs are request-scoped strings, at most 80 characters natively; total inbound JS
 | Method | Params | Result / effect |
 |---|---|---|
 | `app.ready` | `{}` | Initial session, saved presets, custom themes, native capabilities and data path; starts collector. Must be first. |
+| `app.restart` | `{session:{...}}` | Validates and saves the draft with current settings and geometry, then shuts down and reopens the same executable. A failed save cancels restart. No path or command line is accepted. |
+| `window.copyImage` | `{}` | Asynchronously copies only the visible WebView2 content to the Windows clipboard as a bitmap. Returns `{}` on success. No image, clipboard contents or file path crosses the bridge. |
 | `app.diagnostics` | `{}` | Native version/runtime, data path, capabilities, collector diagnostics and actual settings. |
 | `app.openFolder` | `{folder:"data"|"presets"|"themes"|"exports"}` | Opens only an allowed application folder. No arbitrary path. |
 | `monitor.configure` | `{settings:{...}, metrics:["cpu.usage", ...]}` | Configures sampling/retention-related interests; result `{applied:...}`. |

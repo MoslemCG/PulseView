@@ -53,6 +53,18 @@ Default aliases follow the lowest-metric connected default IPv4 route, then IPv6
 
 Download/upload are interface receive/transmit rates. They can include LAN traffic, VPN encapsulation or traffic from every application; this is not Internet-only or per-process accounting. Received/sent totals are interface counters and can reset independently of PulseView. Link speed is nominal link capacity, not current throughput. Raw values are bytes/second; **Mbps = bytes/second × 8 / 1,000,000**. The UI does not put raw bytes/second underneath a Mbps label.
 
+### Internet only
+
+In the Network pane, right-click → Widget settings → Traffic → Internet only · exclude LAN → Apply. The optional schema-v1 widget flag `internetOnly` defaults to false. Switching back restores the original series. The Internet pane omits interface lifetime totals. The separate `net.internet.download` and `net.internet.upload` metrics are also available individually.
+
+These are estimated public-peer TCP/UDP rates on active physical adapters. A real-time `Microsoft-Windows-Kernel-Network` ETW session uses the event ID for direction. Either address field can hold the peer. The opposite endpoint must match a local address on an up hardware interface. Private, shared carrier, loopback, link-local, multicast, directly connected physical subnets, the machine's own addresses and selected reserved ranges are excluded. The filter handles IPv4, mapped IPv4 and global unicast IPv6.
+
+With a typical VPN, the physical connection to the public relay counts once, including tunnel framing. Traffic using the virtual adapter's address is skipped. Direct public connections still count during split tunneling. A proxy running on this PC contributes its public connection while the local client hop is ignored. The collector refreshes interface addresses on every poll and discards the interval spanning an address change. If a direction has public activity with no matching physical transfer, the sample is unavailable.
+
+These are estimates of visible transport traffic. A proxy on a different LAN machine is indistinguishable from private traffic. Tunnels without visible TCP/UDP transport, virtual switches, nonstandard drivers, NAT64 and intranets using routed public addresses can distort results. Independent background traffic can mask an invisible tunnel. The values can differ from application downloads, interface octets and ISP billing.
+
+The collector starts only on an explicit subscription, stops on pause, unsubscribe or orderly shutdown, and never opens a trace file. It keeps local prefix information and aggregated byte counts in memory. Remote addresses, process identities and packet contents are never stored or sent to the UI. Counts use 50 ms monotonic time buckets and lag by about 1.25 seconds for Windows event delivery. Startup, lost events and access failures can leave readings unavailable. Windows tracing permission is required (typically an administrator or Performance Log Users account). PulseView never requests elevation or changes group membership. If Windows denies access, the pane shows an explanation and no interface traffic is substituted.
+
 ## Disk and volumes
 
 PDH `PhysicalDisk` supplies read/write bytes/sec, idle-derived active percentage, transfer latency, current queue, reads/sec and writes/sec. `_Total` is the default; individual physical-disk instances have separate descriptors. Active time is `100 - idle`, bounded; total-disk behavior is the provider's aggregate and should not be interpreted as the maximum of all individual disks without additional logic.

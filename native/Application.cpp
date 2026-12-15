@@ -72,7 +72,7 @@ LRESULT Application::Handle(UINT m,WPARAM w,LPARAM l){
  case WM_CLOSE:Exit(false);return 0;
  case WM_QUERYENDSESSION:Event("saveRequested");return TRUE;
  case WM_ENDSESSION:if(w&&!session_.is_null()){session_["window"]=WindowState();session_["settings"]=settings_;storage_.SaveSession(session_);}return 0;
- case WM_TIMER:if(w==TIMER_WINDOW){KillTimer(hwnd_,TIMER_WINDOW);Event("windowChanged");}else if(w==TIMER_CLOSE){KillTimer(hwnd_,TIMER_CLOSE);if(!session_.is_null()){session_["window"]=WindowState();session_["settings"]=settings_;storage_.SaveSession(session_);}telemetry_.Stop();web_.Close();DestroyWindow(hwnd_);}return 0;
+ case WM_TIMER:if(w==TIMER_WINDOW){KillTimer(hwnd_,TIMER_WINDOW);Event("windowChanged");}else if(w==TIMER_CLOSE){KillTimer(hwnd_,TIMER_CLOSE);if(!restartRequested_&&!session_.is_null()){session_["window"]=WindowState();session_["settings"]=settings_;storage_.SaveSession(session_);}telemetry_.Stop();web_.Close();DestroyWindow(hwnd_);}return 0;
  case WM_DESTROY:PostQuitMessage(0);return 0;
  case WM_PACKET:DeliverTelemetry();return 0;
  case WebViewHost::DeferredMessage:web_.PumpDeferred();return 0;
@@ -142,6 +142,10 @@ void Application::OnMessage(const Json&m){
  std::string id;
  try{
   if(!m.is_object()||m.value("v",0)!=1||!m.contains("id")||!m["id"].is_string())throw std::runtime_error("Invalid RPC envelope.");id=m["id"].get<std::string>();if(id.size()>80)throw std::runtime_error("RPC ID too long.");const auto method=m.at("method").get<std::string>();const auto p=m.value("params",Json::object());if(!p.is_object())throw std::runtime_error("RPC params must be an object.");
+  if(method=="window.copyImage"){
+   if(!uiReady_||closing_||!p.empty())throw std::runtime_error("Cannot copy this window.");
+   web_.CopyImage(id);return;
+  }
   auto result=Dispatch(method,p);web_.Post({{"v",1},{"id",id},{"ok",true},{"result",std::move(result)}});
  }catch(const std::exception&e){Log(std::string("RPC: ")+e.what());if(!id.empty())web_.Post({{"v",1},{"id",id},{"ok",false},{"error",{{"message",e.what()}}}});}
 }
@@ -154,7 +158,16 @@ Json Application::Dispatch(const std::string&m,const Json&p){
  if(m=="presets.save"){auto preset=p.at("preset");if(!p.value("preserveWindow",false))preset["window"]=WindowState();return storage_.SavePreset(std::move(preset));}
  if(m=="presets.delete"){storage_.DeletePreset(p.at("id").get<std::string>());return Json::object();}
  if(m=="presets.export")return ExportPreset(p.at("preset"));
- if(m=="session.save"){auto s=p.at("session");s["window"]=WindowState();s["settings"]=settings_;storage_.SaveSession(s);session_=std::move(s);return Json::object();}
+ if(m=="session.save"||m=="app.restart"){
+  if(m=="app.restart"&&(closing_||p.size()!=1))throw std::runtime_error("Cannot restart right now.");
+  auto s=p.at("session");s["window"]=WindowState();s["settings"]=settings_;
+  storage_.SaveSession(s);session_=std::move(s);
+  if(m=="app.restart"){
+   if(!SetTimer(hwnd_,TIMER_CLOSE,100,nullptr))throw std::runtime_error("Could not schedule restart.");
+   restartRequested_=closing_=exiting_=true;
+  }
+  return Json::object();
+ }
  if(m=="window.state")return WindowState();
  if(m=="window.apply"){ApplyWindow(p.at("window"));return{{"applied",WindowState()}};}
  if(m=="window.minimum"){minimumWidth_=static_cast<int>(Number(p,"width",380,180,20000));minimumHeight_=static_cast<int>(Number(p,"height",230,120,20000));return Json::object();}

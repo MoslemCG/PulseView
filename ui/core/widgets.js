@@ -1,5 +1,5 @@
 import { Chart, themeColor } from './charts.js';
-import { format, formatText, esc, $, clamp } from './util.js';
+import { reading, readingText, formatText, esc, $, clamp } from './util.js';
 import { icon } from './icons.js';
 import { safeWidget } from './catalog.js';
 import { loadLevel, mixColor } from './chart-model.js';
@@ -11,7 +11,7 @@ export function widgetTitle(w, catalog) { if (w.title)
     return w.title; if (w.type === 'cores')
     return 'Logical CPU Processors'; if (w.type === 'comparison')
     return 'System Activity'; if (w.type === 'network')
-    return 'Network'; if (w.type === 'disk')
+    return w.internetOnly ? 'Internet' : 'Network'; if (w.type === 'disk')
     return 'Disk I/O'; return catalog.get(w.metric)?.label || w.metric; }
 export function widgetIcon(w, catalog) { return w.type === 'cores' ? 'grid' : w.type === 'network' ? 'network' : w.type === 'disk' ? 'disk' : w.type === 'comparison' ? 'chart' : ({ CPU: 'cpu', Memory: 'memory', GPU: 'gpu', NVIDIA: 'gpu', Network: 'network', Disk: 'disk' }[catalog.get(w.metric)?.category] || 'chart'); }
 export function requiredMetrics(w, catalog) {
@@ -19,6 +19,8 @@ export function requiredMetrics(w, catalog) {
         return [...catalog.values()].filter(m => m.group === 'logical').map(m => m.id);
     if (w.type === 'comparison')
         return w.metrics;
+    if (w.type === 'network' && w.internetOnly === true)
+        return ['net.internet.download', 'net.internet.upload'];
     if (w.type === 'network')
         return w.metrics?.length >= 2 ? w.metrics.slice(0, 2) : ['net.download', 'net.upload', 'net.received', 'net.sent'];
     if (w.type === 'disk')
@@ -84,10 +86,10 @@ export class WidgetView {
     }
     update(force = false) {
         const w = this.w, now = this.store.lastTime;
-        if (!force && w.displaySeconds > 0 && now - this.lastDraw < w.displaySeconds * 1000)
+        if (!force && w.displaySeconds > 0 && now >= this.lastDraw && now - this.lastDraw < w.displaySeconds * 1000)
             return;
         this.lastDraw = now;
-        const value = id => this.store.value(id), ft = (id, style = w.unit) => formatText(value(id), this.descriptor(id).unit, style);
+        const value = id => this.store.value(id), ft = (id, style = w.unit) => readingText(value(id), this.descriptor(id).unit, style);
         if (w.type === 'cores') {
             const bg = themeColor('bg', '#060f1c');
             this.coreMetrics.forEach((m, i) => {
@@ -102,7 +104,7 @@ export class WidgetView {
         }
         if (['network', 'disk', 'comparison'].includes(w.type)) {
             const comparison = w.type === 'comparison';
-            const ids = comparison ? w.metrics : w.metrics?.length >= 2 ? w.metrics.slice(0, 2) : w.type === 'network' ? ['net.download', 'net.upload'] : ['disk.read', 'disk.write'];
+            const ids = comparison ? w.metrics : requiredMetrics(w, this.catalog).slice(0, 2);
             let lines = ids.map((id, i) => this.line(id, i));
             const first = this.descriptor(ids[0]);
             const mixed = new Set(ids.map(id => this.descriptor(id).unit)).size > 1;
@@ -114,9 +116,24 @@ export class WidgetView {
                 $('.write-value', this.el).textContent = ft(ids[1]);
             }
             const legend = $('.multi-legend', this.el);
+            if (w.type === 'network' && w.internetOnly) {
+                const unavailable = !first.available && !!first.reason;
+                legend.classList.toggle('empty-provider', unavailable);
+                $('.chart-box', this.el).hidden = unavailable;
+                const footer = $('.widget-footer', this.el);
+                if (footer) footer.hidden = unavailable;
+                if (unavailable) {
+                    legend.textContent = first.reason;
+                    return;
+                }
+            }
             legend.innerHTML = w.legend && comparison ? `${normalized ? '<span class="normalization-label" title="Each series divided by its capacity, or its peak in this visible history window">Normalized %</span>' : ''}${lines.map(l => `<span title="${esc(this.descriptor(l.id).source)}"><i style="background:${l.color}"></i>${esc(this.descriptor(l.id).label)} ${comparison ? `<b>${esc(ft(l.id))}</b>` : ''}</span>`).join('')}` : '';
             this.charts[0].update(lines, this.options(first, { max: normalized ? 100 : (w.scale === 'fixed' ? w.fixedMax : first.unit === '%' ? 100 : null), unitStyle: w.unit, normalized }));
             const footer = $('.widget-footer', this.el);
+            if (w.type === 'network' && w.internetOnly) {
+                if (footer) footer.innerHTML = '<span>Physical TCP/UDP</span><span>LAN excluded</span>';
+                return;
+            }
             if (footer) {
                 const prefix = ids[0].slice(0, ids[0].lastIndexOf('.'));
                 const defaultSeries = w.type === 'network' ? ids[0] === 'net.download' : ids[0] === 'disk.read';
@@ -127,7 +144,7 @@ export class WidgetView {
             }
             return;
         }
-        const d = this.descriptor(w.metric), v = value(w.metric), f = format(v, d.unit, w.unit);
+        const d = this.descriptor(w.metric), v = value(w.metric), f = reading(v, d.unit, w.unit);
         this.color = w.lineColor || themeColor(w.color === 'auto' ? (d.color || 'cpu') : w.color);
         this.el.style.setProperty('--widget-color', this.color);
         $('.primary-value strong', this.el).textContent = f.number;

@@ -43,6 +43,8 @@ const definitions = [
     ['net.sent', 'Bytes Sent', 'Network', 'bytes', null, 'upload', 'Interface lifetime octet count'],
     ['net.linkReceive', 'Receive Link Speed', 'Network', 'B/s', null, 'net', 'Interface receive link speed, not traffic'],
     ['net.linkTransmit', 'Transmit Link Speed', 'Network', 'B/s', null, 'upload', 'Interface transmit link speed, not traffic'],
+    ['net.internet.download', 'Internet Download', 'Network', 'B/s', null, 'net', 'Windows ETW · incoming public TCP/UDP on physical adapters, excluding LAN'],
+    ['net.internet.upload', 'Internet Upload', 'Network', 'B/s', null, 'upload', 'Windows ETW · outgoing public TCP/UDP on physical adapters, excluding LAN'],
     ['disk.read', 'Disk Read', 'Disk', 'B/s', null, 'net', 'PhysicalDisk _Total read bytes/sec'],
     ['disk.write', 'Disk Write', 'Disk', 'B/s', null, 'upload', 'PhysicalDisk _Total write bytes/sec'],
     ['disk.active', 'Disk Active Time', 'Disk', '%', 100, 'copy', '100 minus PhysicalDisk _Total idle time'],
@@ -84,6 +86,7 @@ export function safeWidget(w) {
     num('displaySeconds', 0, 60, 0);
     num('coreColumns', 0, 32, 0);
     result.coreColumns = Math.floor(result.coreColumns);
+    if (result.type === 'network') result.internetOnly = result.internetOnly === true;
     for (const key of ['grid', 'axes', 'legend', 'stats', 'normalized'])
         result[key] = result[key] === true;
     num('fixedMin', -1e15, 1e15, 0);

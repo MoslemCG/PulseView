@@ -62,6 +62,8 @@ Canvas charts draw in CSS dimensions with a capped device-pixel scale. They resi
 
 Axes operate in raw units. Display formatting happens last: bytes can become GiB; network bytes/second can become Mbps. A combined chart with incompatible units uses a clearly labelled normalized mode. Memory capacity is an appropriate fixed maximum when known. The line and its transparent fill use the same semantic color; the lower gradient blend comes from the theme.
 
+Each headline reads the newest point at the current snapshot timestamp. A repeated timestamp replaces the prior reading and clock rollback begins a fresh history. Widget updates paint the chart in the same frame as the headline. Dense traces retain the first and last samples and the extrema in each projected column, including on compressed axes. A dot marks the current in-range sample. Byte and throughput labels share precision across the headline, axis and hover.
+
 ## Native host
 
 The main process is an STA Win32 window with PerMonitorV2 awareness and custom HTML title controls. DirectComposition hosts the WebView2 composition visual; an effect controls whole-client opacity. WebView2 composition hosting requires mouse/cursor/focus forwarding. Top-level native resize hit tests are kept separate from web content. Touch/pen, accessibility and advanced IME need explicit Windows acceptance; no unsupported input mode is claimed as tested.

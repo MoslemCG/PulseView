@@ -1,26 +1,42 @@
-import { clamp, formatText } from './util.js';
+import { clamp, reading, readingText, formatText } from './util.js';
 import { rgba, gradientExtent, nearestSample, chartPalette, fillStops, hugBands, timeWarp, DEFAULT_FILL_OPACITY } from './chart-model.js';
 export { rgba } from './chart-model.js';
 export function themeColor(key, fallback = '#25a8ff') { return getComputedStyle(document.documentElement).getPropertyValue(`--${key}`).trim() || fallback; }
 export const niceMax = v => { if (!Number.isFinite(v) || v <= 0) return 1; const e = 10 ** Math.floor(Math.log10(v)), m = v / e; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * e; };
-/** Min/max envelope downsampling retains short spikes without an unbounded path. */
-export function decimate(points, pixels) {
+/** Group by actual screen column, including on a compressed time axis. Always
+ * keep both endpoints, even if neither is an extremum in its column. */
+export function decimate(points, pixels, project = (_, i) => i * pixels / points.length) {
     if (points.length <= pixels * 2 || pixels < 1) return points;
-    const result = [], size = Math.ceil(points.length / pixels);
-    for (let i = 0; i < points.length; i += size) {
-        const bin = points.slice(i, i + size);
-        if (bin.some(p => !Number.isFinite(p.v))) { result.push(...bin); continue; }
-        let lo = bin[0], hi = bin[0];
-        for (const p of bin) { if (p.v < lo.v) lo = p; if (p.v > hi.v) hi = p; }
-        result.push(...(lo.t <= hi.t ? [lo, hi] : [hi, lo]));
+    const result = [];
+    for (let i = 0; i < points.length;) {
+        const col = Math.floor(project(points[i].t, i));
+        let lo = i, hi = i, end = i + 1;
+        if (Number.isFinite(points[i].v)) {
+            while (end < points.length && Number.isFinite(points[end].v) && Math.floor(project(points[end].t, end)) === col) {
+                if (points[end].v < points[lo].v) lo = end;
+                if (points[end].v > points[hi].v) hi = end;
+                end++;
+            }
+        }
+        if (i === 0 && lo !== i && hi !== i) result.push(points[i]);
+        result.push(points[Math.min(lo, hi)]);
+        if (lo !== hi) result.push(points[Math.max(lo, hi)]);
+        if (end === points.length && lo !== end - 1 && hi !== end - 1) result.push(points[end - 1]);
+        i = end;
     }
     return result;
+}
+export function axisLabel(value, unit, style) {
+    if (unit !== 'bytes' && unit !== 'B/s') return formatText(value, unit, style, 0);
+    const f = reading(value, unit, style);
+    return `${Number(f.number)} ${f.unit}`;
 }
 const numberToken = (read, key, fallback, lo = 0, hi = 10) => {
     const v = parseFloat(read(key, ''));
     return Number.isFinite(v) ? clamp(v, lo, hi) : fallback;
 };
-const tooltipNumber = (v, unit, style) => unit === '%' && Number.isFinite(v) ? `${v.toFixed(1)}%` : formatText(v, unit, style, 2);
+const tooltipNumber = (v, unit, style) => unit === '%' && Number.isFinite(v) ? `${v.toFixed(1)}%` :
+    unit === 'bytes' || unit === 'B/s' ? readingText(v, unit, style) : formatText(v, unit, style, 2);
 
 export class Chart {
     constructor(canvas, options = {}) {
@@ -41,7 +57,12 @@ export class Chart {
         canvas.addEventListener('pointerleave', this.leave);
         canvas.addEventListener('pointerdown', this.down);
     }
-    update(lines, options = {}) { this.lines = lines; this.options = { ...this.options, ...options }; this.now = Number.isFinite(options.now) ? options.now : Date.now(); this.schedule(); }
+    update(lines, options = {}) {
+        this.lines = lines; this.options = { ...this.options, ...options }; this.now = Number.isFinite(options.now) ? options.now : Date.now();
+        // WidgetView already runs in the frame that updates the headline.
+        if (this.frame) { cancelAnimationFrame(this.frame); this.frame = 0; }
+        if (!this.destroyed) this.draw();
+    }
     schedule() { if (this.frame || this.destroyed) return; this.frame = requestAnimationFrame(() => { this.frame = 0; this.draw(); }); }
     hideTooltip() { this.selection = null; this.hoverState = null; }
     destroy() {
@@ -70,7 +91,7 @@ export class Chart {
         if (ymax <= ymin) ymax = ymin + 1;
         this.range = { min: ymin, max: ymax };
         ctx.font = '10px "Segoe UI", sans-serif';
-        const axisLabels = Array.from({ length: 5 }, (_, i) => { const v = ymax - i * (ymax - ymin) / 4; return opt.normalized ? `${v.toFixed(0)}%` : formatText(v, opt.unit || '%', opt.unitStyle, 0); });
+        const axisLabels = Array.from({ length: 5 }, (_, i) => { const v = ymax - i * (ymax - ymin) / 4; return opt.normalized ? `${v.toFixed(0)}%` : axisLabel(v, opt.unit || '%', opt.unitStyle); });
         const labelWidth = axes ? Math.ceil(Math.max(...axisLabels.map(t => ctx.measureText(t).width))) + 9 : 2;
         const margin = { l: labelWidth, r: 4, t: mini ? 3 : 6, b: axes ? 6 : 3 }, pw = w - margin.l - margin.r, ph = h - margin.t - margin.b;
         if (ph < 3 || pw < 3) { this.hideTooltip(); return; }
@@ -98,7 +119,7 @@ export class Chart {
         }
         ctx.save(); ctx.beginPath(); ctx.rect(margin.l, margin.t, pw, ph + 1); ctx.clip();
         const geometry = visible.map(line => {
-            const palette = chartPalette(line, read), pts = decimate(line.points, pw), finite = pts.filter(p => Number.isFinite(p.v));
+            const palette = chartPalette(line, read), pts = decimate(line.points, pw, X), finite = pts.filter(p => Number.isFinite(p.v));
             // One continuous path: a missed or late sample is drawn as a straight join from the last
             // received value to the next one. Hover still reads only recorded samples, never the join.
             const segments = finite.length ? [finite] : [];
@@ -155,6 +176,15 @@ export class Chart {
             if (path.seg.length === 1) { const p = path.seg[0]; ctx.fillStyle = g.palette.color; ctx.beginPath(); ctx.arc(X(p.t), Y(p.v), 1.6, 0, Math.PI * 2); ctx.fill(); }
         }
         ctx.restore();
+        // A narrow plot can put several peaks in the last pixel. Mark only a
+        // genuine current reading, never an old point preceding a missing sample.
+        if (!mini) for (const g of geometry) {
+            const p = g.line.points.at(-1);
+            if (p?.t !== this.now || !Number.isFinite(p.v) || p.v < ymin || p.v > ymax) continue;
+            ctx.beginPath(); ctx.arc(right, Y(p.v), 2.4, 0, Math.PI * 2);
+            ctx.fillStyle = g.palette.color; ctx.fill();
+            ctx.strokeStyle = read('panel', '#0a1625'); ctx.lineWidth = 1; ctx.stroke();
+        }
         const hasData = geometry.some(g => g.paths.length);
         if (!hasData && !mini) {
             ctx.fillStyle = read('muted', '#839db8'); ctx.font = '11px "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';

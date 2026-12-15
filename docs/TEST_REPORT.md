@@ -1,4 +1,80 @@
-# Test report — PulseView 1.1.0 source delivery, 26 September 2026
+# PulseView test report
+
+## Version 1.2.0 local checks — 16 December 2026
+
+Local MSVC Release build, both native CTest cases, portable CTest, JavaScript
+syntax checks, 75 Node tests and 26 + 95 headless Chromium assertions passed.
+Dense compressed RAM and VRAM tests check the actual Canvas marker position and
+hover against the headline. A 2,400-sample synthetic VRAM replay was visually
+compared with the previous UI. Synthetic tests also cover the traffic selector,
+separate histories, Mbps conversion, denial state and restoring the original pair.
+
+A local probe read 160 Windows snapshots. The final RAM, VRAM and interface
+download values were checked against hover in an isolated replay. An isolated
+off-screen Windows test host with separate storage, the production UI and native
+collectors captured real WebView2 output. The live RAM, VRAM and interface
+charts and the permission-denied view were visually inspected. This was an
+instrumented local test, not a release installation or a complete hardware pass.
+
+A second, visible local instance ran the built collectors and current UI with
+isolated storage, window identity and tray/hotkey registration disabled. Two
+client-area captures, including one after a checksum-verified public download,
+were inspected. For RAM, VRAM and both interface rates, the live marker centers
+were within one CSS pixel of the positions computed from the displayed readings
+and axes in both captures. A separate local harness fed synthetic event records
+to the native callback with a controlled clock. All seven timing checks passed,
+including priming, subsecond rates, local exclusions and late delivery.
+
+An isolated native right-click test started a new process and restored the
+edited draft with Charts only enabled. The copy action captured a 940 × 640
+WebView2 image without the menu. A separate Windows test ran the native image
+writer on an isolated clipboard. The pasted bitmap matched every RGB pixel.
+
+Windows denied ETW control in the normal user session. An elevated test of
+the initial filter excluded a 16 MiB same-host transfer over the machine's
+private address, but also missed most incoming bytes in two verified public
+downloads. The revised filter checks both endpoints and counts each event once.
+Synthetic TCP/UDP tests passed for IPv4 and IPv6 in both address orders.
+
+A second elevated run of the two-endpoint filter recorded 90 snapshots with
+no late callbacks. During the 16 MiB private-address transfer, 16,777,576
+incoming and 16,777,336 outgoing bytes were excluded. Public counts in the
+same window totaled 85,200 bytes. A checksum-verified 972,151-byte download
+produced 1,074,937 public incoming bytes in its window. Two 524,288-byte
+uploads returned HTTP 200. Two stable samples were 98,606 and 98,706 B/s at
+a 98,304 B/s limit. Concurrent applications and protocol overhead affect the
+totals. The chart was inspected with these real samples replayed in Chromium.
+
+The subsequent physical-address filter passed synthetic loopback proxy,
+split-tunnel, VPN inner/outer and mapped IPv4 cases. A local timing harness
+classified test events against the host's real interface address table and
+passed 13 checks including reconnect and delayed-event rejection.
+
+A temporary loopback CONNECT proxy relayed real 256 KiB downloads and uploads
+to a public speed test endpoint. Both returned HTTP 200. Replaying the socket
+addresses and byte counts in memory through the classifier excluded both
+local copies and preserved exactly the outer connection totals (269,859 bytes
+received in the download and 264,265 sent in the upload). This tests the
+classifier separately from Windows event delivery.
+
+A third elevated run used the physical-address filter with live Windows ETW.
+Of 180 polls, two primed the meter and 178 returned rates. No late events
+were reported. A same-host private transfer excluded exactly 16,777,216
+bytes in each direction. During a 4 MiB download, the meter counted
+4,302,660 incoming bytes versus 4,758,608 physical interface bytes. During
+a 2 MiB upload, it counted 2,150,162 outgoing bytes versus 2,712,234
+physical interface bytes. The mean reported rates in the middle of those
+transfers were approximately 2.73 and 1.57 Mbps at limits of 2.62 and
+1.57 Mbps. These windows include background traffic and transport overhead.
+Three chart snapshots were inspected using the recorded rates and timestamps.
+
+An additional live loopback proxy run transferred 1 MiB each way. The
+collector excluded 2,118,727 incoming and 2,118,259 outgoing local bytes.
+Public counts were 1,244,956 incoming and 1,128,978 outgoing bytes, with no
+sign of doubling. The test connections used a physical interface. Neither
+the TAP nor Tailscale adapter showed received data during the observations,
+so simultaneous virtual and physical VPN copies remain unverified in live
+ETW. A transfer between two distinct LAN devices also remains pending.
 
 ## Version 1.1.1 regression — 22 October 2026
 

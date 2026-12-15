@@ -75,6 +75,12 @@ export class Bridge extends EventTarget {
             case 'session.save':
                 this.write('session', p.session);
                 return {};
+            case 'app.restart':
+                this.write('session', p.session);
+                location.reload();
+                return {};
+            case 'window.copyImage':
+                throw new Error('Copying the full window requires the Windows desktop app.');
             case 'window.apply': return { applied: p.window, preview: true };
             case 'window.state': return { width: innerWidth, height: innerHeight, x: 0, y: 0, dpi: 96, maximized: false };
             case 'window.minimum': return {};

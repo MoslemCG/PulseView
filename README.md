@@ -6,7 +6,7 @@ A compact Windows performance monitor with customizable panes, live charts and s
 
 Run Setup, then open PulseView from Start. For the portable edition, extract the ZIP and run `PulseView.exe`.
 
-**v1.1.1** · Version details: **About** in the footer or pane right-click menu. Installer currently unsigned.
+**v1.2.0** · Open **About** in the footer or pane right-click menu for version details. The installer is unsigned.
 
 ![PulseView overview](docs/screenshots/readme/overview.png)
 
