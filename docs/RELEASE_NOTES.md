@@ -1,8 +1,8 @@
-# PulseView 1.2.0
+# PulseView 1.3.0
 
-- The latest point in a dense RAM, VRAM or network chart now matches the displayed value and hover reading.
-- To exclude LAN traffic, right-click a Network pane and choose **Widget settings → Traffic → Internet only · exclude LAN → Apply**. Existing panes keep their current settings.
-- Right-click to **Restart** with your current workspace or **Copy image to clipboard** to capture the dashboard without the menu.
+- **Internet only** now shows the total bytes received and sent while Internet monitoring is active. Totals exclude LAN traffic and reset on app restart.
+- **Right-drag inside a Network or Internet plot** to highlight an interval. Download and upload volumes appear between the totals. The interval moves with live data. Partial samples at its edges are estimated and an asterisk marks gaps.
+- Click the selected volumes or press Escape to clear. A regular right-click still opens the pane menu.
 
 The Internet view estimates public TCP/UDP traffic on physical adapters and skips virtual VPN copies. It requires Windows tracing permission and has about 1.25 seconds of delay. Proxies on other LAN devices and tunnels without visible TCP/UDP traffic can produce incomplete readings.
 

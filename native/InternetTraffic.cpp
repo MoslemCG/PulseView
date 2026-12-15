@@ -129,7 +129,7 @@ struct InternetTraffic::Session {
     }
     ~Session() { Close(); }
 
-    Sample Read() {
+    Sample Read(InternetUsage& usage) {
         Properties props;
         if (auto status = ControlTraceW(trace, nullptr, &props.trace, EVENT_TRACE_CONTROL_QUERY)) {
             error = status;
@@ -167,8 +167,8 @@ struct InternetTraffic::Session {
         const double seconds = static_cast<double>(end - previous) / 20;
         previous = end;
         if (incomplete) { incomplete = false; return {}; }
-        if (sum.MissingTransport()) return {};
-        return {static_cast<double>(sum.received) / seconds, static_cast<double>(sum.sent) / seconds, {}};
+        if (!usage.Record(sum)) return {};
+        return {static_cast<double>(sum.received) / seconds, static_cast<double>(sum.sent) / seconds, {}, seconds};
     }
 };
 
@@ -180,7 +180,7 @@ InternetTraffic::Sample InternetTraffic::Read() {
         session_ = std::make_unique<Session>();
         if (const auto status = session_->Start()) session_->error = status;
     }
-    auto sample = session_->error ? Sample{} : session_->Read();
+    auto sample = session_->error ? Sample{} : session_->Read(usage_);
     if (const ULONG status = session_->error) {
         session_->Close();
         session_->error = status;

@@ -4,6 +4,7 @@ import {leaf,split,leaves,find,parent,groupRoot,equalizeGroup,divide,remove,swap
 import {makeWidget,safeWidget,BASE_METRICS,metricMap} from '../ui/core/catalog.js';
 import {builtins,firstSession,cleanSettings} from '../ui/core/presets.js';
 import {HistoryStore} from '../ui/core/history.js';
+import {rangeBytes} from '../ui/core/traffic.js';
 import {format,formatText,esc} from '../ui/core/util.js';
 import {niceMax,decimate,rgba,axisLabel} from '../ui/core/charts.js';
 import {demoCatalog,demoSample} from '../ui/core/demo.js';
@@ -67,10 +68,31 @@ test('Internet is explicit, uses separate histories and preserves the network pa
     const metrics=['net.adapter.A.download','net.adapter.A.upload'];
     for (const flag of [undefined,false,1,'true',true]) {
         const w=safeWidget({...original,metrics,internetOnly:flag});
-        assert.deepEqual(requiredMetrics(w,metricMap()),flag===true?['net.internet.download','net.internet.upload']:metrics);
+        assert.deepEqual(requiredMetrics(w,metricMap()),flag===true?['net.internet.download','net.internet.upload','net.internet.received','net.internet.sent']:metrics);
         assert.deepEqual(w.metrics,metrics);
     }
     assert.deepEqual(requiredMetrics(original,metricMap()),['net.download','net.upload','net.received','net.sent']);
+});
+test('selected traffic uses sample durations, clips edges and preserves exact filtered totals',()=>{
+    const h=new HistoryStore(), id='net.internet.download';
+    const add=(timestamp,seconds,rate)=>h.add({timestamp,internetSeconds:seconds,elapsedSeconds:1,values:{[id]:rate}});
+    add(0,0,null);
+    add(1020,1,1000);
+    add(1510,.5,4000);
+    add(1510,.5,2000);
+    const points=h.get(id);
+    assert.deepEqual(rangeBytes(points,0,1510),{bytes:2000,partial:false});
+    assert.deepEqual(rangeBytes(points,510,1265),{bytes:1000,partial:false});
+    assert.deepEqual(rangeBytes(points,0,510),{bytes:500,partial:false});
+});
+test('traffic gaps are not backfilled and idle windows remain distinguishable',()=>{
+    const h=new HistoryStore(), id='net.upload';
+    for (const [timestamp,v] of [[1000,100],[2000,null],[3000,0],[9000,200]])
+        h.add({timestamp,elapsedSeconds:1,values:{[id]:v}});
+    assert.deepEqual(rangeBytes(h.get(id),0,9000),{bytes:300,partial:true});
+    assert.deepEqual(rangeBytes(h.get(id),1000,2000),{bytes:null,partial:true});
+    assert.deepEqual(rangeBytes(h.get(id),2000,3000),{bytes:0,partial:false});
+    assert.deepEqual(rangeBytes(h.get(id),3000,8000),{bytes:null,partial:true});
 });
 test('gradient hex parsing is bounded and deterministic',()=>{assert.equal(rgba('#ff0080',.3),'rgba(255,0,128,0.3)');assert.equal(rgba('#abc',1),'rgba(170,187,204,1)');});
 test('catalog metric IDs are unique',()=>assert.equal(new Set(BASE_METRICS.map(m=>m.id)).size,BASE_METRICS.length));

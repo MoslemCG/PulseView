@@ -45,12 +45,13 @@ std::uint64_t DefaultRouteLuid(){
  }return selected;
 }
 class Collector {
+ static constexpr const char* internetIds[]={"net.internet.download","net.internet.upload","net.internet.received","net.internet.sent"};
 public:
  Collector(){
   for(auto&d:Json::parse(kMetricDefinitions))definitions_[d["id"].get<std::string>()]=d;
   system_["cpu"]=CpuName();system_["physicalCores"]=PhysicalCores();system_["logicalProcessors"]=GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
   InitCounters();DiscoverGpu();InitCpuDefinitions();Json initial=Json::object();ReadMemory(initial);
-  for(const auto* id:{"net.internet.download","net.internet.upload"}){
+  for(const auto* id:internetIds){
    DeviceAlias(id,"Public peers · Physical adapters");
    Availability(id,false,"Select to start Internet tracing");
   }
@@ -68,21 +69,29 @@ public:
   if(g){if(start-lastDiscovery_>std::chrono::seconds(20)){DiscoverGpu();lastDiscovery_=start;}gpu_.Collect();ReadGpu(values);}else gpu_.ResetBaseline();
   if(n)ReadNetwork(values,start);else netPrevious_.clear();
   // Discovery must never activate the optional system-wide event provider.
-  if(interests.contains("net.internet.download") || interests.contains("net.internet.upload")){
+  double internetSeconds=0;
+  if(std::any_of(std::begin(internetIds),std::end(internetIds),[&](const auto* id){return interests.contains(id);})){
    const auto sample=internet_.Read();
+   internetSeconds=sample.seconds;
    Set("net.internet.download",sample.download,values);
    Set("net.internet.upload",sample.upload,values);
-   for(const auto* id:{"net.internet.download","net.internet.upload"}) Availability(id,sample.error.empty(),sample.error);
+   const auto& usage=internet_.Usage();
+   if(sample.error.empty() && usage.measured){
+    values["net.internet.received"]=usage.received;
+    values["net.internet.sent"]=usage.sent;
+   }
+   for(const auto* id:internetIds) Availability(id,sample.error.empty(),sample.error);
    system_["internet"]=sample.error.empty()?"Public TCP/UDP · Physical adapters":sample.error;
   }else if(system_.contains("internet")){
    internet_.Stop();
    system_.erase("internet");
-   for(const auto* id:{"net.internet.download","net.internet.upload"}) Availability(id,false,"Select to start Internet tracing");
+   for(const auto* id:internetIds) Availability(id,false,"Select to start Internet tracing");
   }
   if(d){disk_.Collect();ReadDisks(values);}else disk_.ResetBaseline();
   if(nv)ReadNvidia(values);
   const auto timestamp=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
   Json packet={{"metrics",{{"timestamp",timestamp},{"values",std::move(values)},{"elapsedSeconds",elapsed}}}};
+  if(internetSeconds>0)packet["metrics"]["internetSeconds"]=internetSeconds;
   Json defs=Json::array();for(const auto&[id,def]:definitions_){(void)id;defs.push_back(def);}const auto signature=defs.dump()+system_.dump();
   if(signature!=lastSignature_){lastSignature_=signature;packet["catalog"]={{"metrics",std::move(defs)},{"system",system_},{"diagnostics",notes_}};}
   diagnostics_={{"providers",{{"cpuCounters",cpu_.Has("cores")},{"gpuEngines",gpu_.Has("engines")},{"gpuMemory",gpu_.Has("dedicated")},{"diskCounters",disk_.Has("read")},{"nvmlLoaded",nvml_.Available()}}},{"gpuAdapters",gpus_.size()},{"knownGpuEngines",engines_.size()},{"metricCount",definitions_.size()},{"requestedMetrics",interests.size()},{"refreshSeconds",interval},{"sampleWorkMs",std::chrono::duration<double,std::milli>(Clock::now()-start).count()},{"system",system_},{"notes",notes_}};

@@ -95,18 +95,35 @@ inline bool CountInternetEvent(unsigned id, unsigned version, std::span<const st
     return true;
 }
 
+// Kept by the collector across trace restarts. Add each complete ETW window
+// exactly once, even when the UI coalesces snapshots or trims chart history.
+struct InternetUsage {
+    std::uint64_t received = 0, sent = 0;
+    bool measured = false;
+    bool Record(const TrafficBytes& window) {
+        if (window.MissingTransport()) return false;
+        received += window.received;
+        sent += window.sent;
+        measured = true;
+        return true;
+    }
+};
+
 class InternetTraffic {
 public:
     struct Sample {
         std::optional<double> download, upload;
         std::string error;
+        double seconds = 0;
     };
     InternetTraffic();
     ~InternetTraffic();
     Sample Read();
+    const InternetUsage& Usage() const { return usage_; }
     void Stop();
 private:
     struct Session;
     std::unique_ptr<Session> session_;
+    InternetUsage usage_;
 };
 }

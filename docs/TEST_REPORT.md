@@ -1,5 +1,23 @@
 # PulseView test report
 
+## Version 1.3.0 local checks — 16 December 2026
+
+The MSVC Release build, portable packaging, two Windows CTest cases, portable
+CTest, syntax checks, 77 Node tests and 26 + 107 browser checks passed.
+With a known 10-second interval, the center readout showed 10 MiB received
+and 2.50 MiB sent. Browser checks covered reverse and forward selection,
+Canvas pixels, the compressed time axis, clipping, live movement, catalog
+refresh, expiry, clearing and the ordinary context menu.
+
+An isolated native WebView2 test used live interface rates. It uncovered a
+lost pointer capture during a right drag. After the fix, the highlight moved
+with incoming samples and both selected volumes stayed fixed. A stationary
+right-click opened the menu. Filtered chart layout was also inspected using
+replayed Internet readings at six widths. A native timing harness fed
+controlled events through the filter and verified 43,470 received and 3,180
+sent bytes across idle windows, gaps and adapter changes. The new cumulative
+Internet counters have not been compared against an independent live meter.
+
 ## Version 1.2.0 local checks — 16 December 2026
 
 Local MSVC Release build, both native CTest cases, portable CTest, JavaScript

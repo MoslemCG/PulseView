@@ -45,6 +45,8 @@ const definitions = [
     ['net.linkTransmit', 'Transmit Link Speed', 'Network', 'B/s', null, 'upload', 'Interface transmit link speed, not traffic'],
     ['net.internet.download', 'Internet Download', 'Network', 'B/s', null, 'net', 'Windows ETW · incoming public TCP/UDP on physical adapters, excluding LAN'],
     ['net.internet.upload', 'Internet Upload', 'Network', 'B/s', null, 'upload', 'Windows ETW · outgoing public TCP/UDP on physical adapters, excluding LAN'],
+    ['net.internet.received', 'Internet Received', 'Network', 'bytes', null, 'net', 'Windows ETW · public bytes received while monitoring Internet in this app session'],
+    ['net.internet.sent', 'Internet Sent', 'Network', 'bytes', null, 'upload', 'Windows ETW · public bytes sent while monitoring Internet in this app session'],
     ['disk.read', 'Disk Read', 'Disk', 'B/s', null, 'net', 'PhysicalDisk _Total read bytes/sec'],
     ['disk.write', 'Disk Write', 'Disk', 'B/s', null, 'upload', 'PhysicalDisk _Total write bytes/sec'],
     ['disk.active', 'Disk Active Time', 'Disk', '%', 100, 'copy', '100 minus PhysicalDisk _Total idle time'],

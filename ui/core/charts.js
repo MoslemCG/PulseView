@@ -67,10 +67,12 @@ export class Chart {
     hideTooltip() { this.selection = null; this.hoverState = null; }
     destroy() {
         this.destroyed = true; this.observer.disconnect(); cancelAnimationFrame(this.frame);
+        this.traffic?.events.abort();
         this.canvas.removeEventListener('pointermove', this.move); this.canvas.removeEventListener('pointerleave', this.leave);
         this.canvas.removeEventListener('pointerdown', this.down);
     }
     draw() {
+        this.plot = null;
         const c = this.canvas, r = c.getBoundingClientRect(), w = Math.floor(r.width), h = Math.floor(r.height);
         if (w < 2 || h < 2) { this.hideTooltip(); return; }
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -101,6 +103,7 @@ export class Chart {
         const span = this.now - start, warp = opt.warp ? timeWarp(opt.warp.start, opt.warp.factor) : null;
         const X = t => { const a = clamp((this.now - t) / span, 0, 1); return margin.l + pw * (1 - (warp ? warp.screen(a) : a)); };
         const T = x => { const p = clamp((margin.l + pw - x) / pw, 0, 1); return this.now - span * (warp ? warp.age(p) : p); };
+        this.timeAt = T;
         const Y = v => margin.t + ph * (1 - clamp((v - ymin) / (ymax - ymin), 0, 1));
         ctx.fillStyle = read('chart-bg', 'transparent'); ctx.fillRect(margin.l, margin.t, pw, ph);
         if (opt.grid) {
@@ -118,6 +121,7 @@ export class Chart {
             for (let i = 0; i <= 4; i++) ctx.fillText(axisLabels[i], margin.l - 6, margin.t + i * ph / 4);
         }
         ctx.save(); ctx.beginPath(); ctx.rect(margin.l, margin.t, pw, ph + 1); ctx.clip();
+        this.traffic?.draw(ctx, this.plot, X, read('accent', '#42baff'));
         const geometry = visible.map(line => {
             const palette = chartPalette(line, read), pts = decimate(line.points, pw, X), finite = pts.filter(p => Number.isFinite(p.v));
             // One continuous path: a missed or late sample is drawn as a straight join from the last

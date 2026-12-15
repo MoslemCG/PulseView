@@ -16,7 +16,23 @@ export class HistoryStore {
                 this.series.set(id, a);
             }
             if (a.at(-1)?.t === t) a.pop();
-            a.push({ t, v });
+            const point = { t, v };
+            if (v !== null && id.startsWith('net.') && /\.(download|upload)$/.test(id)) {
+                // A rate belongs to the interval ending at this sample. ETW
+                // buckets and the UI clock can have slightly different lengths.
+                const seconds = id.startsWith('net.internet.') ? snapshot.internetSeconds : snapshot.elapsedSeconds;
+                const prev = a.at(-1);
+                if (Number.isFinite(seconds) && seconds > 0) {
+                    point.bytes = v * seconds;
+                    const from = t - seconds * 1000;
+                    // Align adjacent samples, but never span a pause or lost update.
+                    point.from = prev && prev.t >= from - 80 ? prev.t : from;
+                } else if (prev && prev.v !== null) {
+                    point.from = prev.t;
+                    point.bytes = v * (t - prev.t) / 1000;
+                }
+            }
+            a.push(point);
             const cutoff = t - this.retention * 1000;
             let start = 0;
             while (start < a.length && a[start].t < cutoff)

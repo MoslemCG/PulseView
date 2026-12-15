@@ -54,7 +54,7 @@ There is no `presets.import` RPC: the UI reads a chosen JSON file, validates and
 | Event | Data |
 |---|---|
 | `catalog` | `{metrics:[descriptors], system:{...}, diagnostics:[...]}` including discovered device-specific metrics. |
-| `metrics` | `{timestamp: epochMilliseconds, values:{metricId:number|null}}` |
+| `metrics` | `{timestamp: epochMilliseconds, values:{metricId:number|null}, elapsedSeconds?:number, internetSeconds?:number}`. Interface rates use the poll interval. Filtered rates use the duration of the completed ETW buckets in `internetSeconds`. Filtered session byte totals are separate metrics. |
 | `pause` | `{paused:boolean}` including background pause. |
 | `nativeSettings` | Actual sanitized workspace settings after tray/recovery actions. |
 | `windowChanged` | Notification after debounced move/resize; UI schedules a new draft. |

@@ -1,5 +1,10 @@
 # PulseView source changelog
 
+## 1.3.0 — 16 December 2026
+
+- Restored Received and Sent in the Internet pane using filtered session byte counts.
+- Added right-drag measurement to Network and Internet charts. The selected interval moves with live history and shows both byte volumes in the center of the footer.
+
 ## 1.2.0 — 16 December 2026
 
 - Fixed dense chart rendering so the latest point, hover reading and headline agree.

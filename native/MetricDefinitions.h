@@ -530,6 +530,30 @@ namespace pulse { inline constexpr char kMetricDefinitions[] = R"PVJSON([
   "device": ""
  },
  {
+  "id": "net.internet.received",
+  "label": "Internet Received",
+  "category": "Network",
+  "unit": "bytes",
+  "max": null,
+  "color": "net",
+  "source": "Windows ETW · public bytes received while monitoring Internet in this app session",
+  "available": false,
+  "reason": "Waiting for native discovery",
+  "device": ""
+ },
+ {
+  "id": "net.internet.sent",
+  "label": "Internet Sent",
+  "category": "Network",
+  "unit": "bytes",
+  "max": null,
+  "color": "upload",
+  "source": "Windows ETW · public bytes sent while monitoring Internet in this app session",
+  "available": false,
+  "reason": "Waiting for native discovery",
+  "device": ""
+ },
+ {
   "id": "disk.read",
   "label": "Disk Read",
   "category": "Disk",

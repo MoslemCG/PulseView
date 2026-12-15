@@ -35,10 +35,22 @@ export class Bridge extends EventTarget {
         return def;
     } }
     write(key, value) { localStorage.setItem(`pulseview.preview.${key}`, JSON.stringify(value)); }
+    demoTick(timestamp) {
+        const sample = demoSample(timestamp);
+        const seconds = this.demoTime ? (timestamp - this.demoTime) / 1000 : 0;
+        this.demoTime = timestamp;
+        sample.elapsedSeconds = sample.internetSeconds = seconds;
+        this.demoReceived = (this.demoReceived || 0) + seconds * sample.values['net.internet.download'];
+        this.demoSent = (this.demoSent || 0) + seconds * sample.values['net.internet.upload'];
+        sample.values['net.internet.received'] = this.demoReceived;
+        sample.values['net.internet.sent'] = this.demoSent;
+        this.emit('metrics', sample);
+    }
     startDemo() {
         clearInterval(this.timer);
         if (!this.paused)
-            this.timer = setInterval(() => this.emit('metrics', demoSample(Date.now())), this.settings.refreshSeconds * 1000);
+            this.timer = setInterval(() => this.demoTick(Date.now()), this.settings.refreshSeconds * 1000);
+        else this.demoTime = 0;
     }
     async demoCall(method, p) {
         switch (method) {
@@ -46,7 +58,7 @@ export class Bridge extends EventTarget {
                 const catalog = demoCatalog();
                 // Preview alone is prefilled, with a visible DEMO badge. Live mode starts empty history.
                 setTimeout(() => { this.emit('catalog', catalog); let now = Date.now(); for (let i = 600; i >= 0; i--)
-                    this.emit('metrics', demoSample(now - i * 1000)); this.startDemo(); }, 50);
+                    this.demoTick(now - i * 1000); this.startDemo(); }, 50);
                 return { session: this.read('session', null), presets: this.read('presets', []), themes: this.read('themes', []), capabilities: { native: false, recoveryHotkey: false, opacity: false, clickThrough: false }, dataPath: 'Browser demo storage (not Windows preset files)' };
             }
             case 'monitor.configure':

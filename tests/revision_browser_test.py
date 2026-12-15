@@ -250,10 +250,13 @@ with sync_playwright() as pw:
     check(page.locator('[name=metrics]').is_hidden(),'Internet mode uses its own pair and leaves configured series intact')
     page.locator('#apply-widget').click();settle(page)
     page.evaluate("""()=>{const p=window.__pulseview;p.store.clear();p.bridge.emit('metrics',{timestamp:Date.now(),values:{
-        'net.download':90e6,'net.upload':80e6,'net.internet.download':1250000,'net.internet.upload':31250
+        'net.download':90e6,'net.upload':80e6,'net.received':90e9,'net.sent':80e9,
+        'net.internet.download':1250000,'net.internet.upload':31250,
+        'net.internet.received':8*2**20,'net.internet.sent':3*2**20
     }})}""");settle(page)
     check(page.locator('.read-value').inner_text()=='10.00 Mbps' and page.locator('.write-value').inner_text()=='0.25 Mbps'
-          and 'LAN excluded' in page.locator('.widget-footer').inner_text(),'Filtered headline and footer use only Internet data')
+          and page.locator('.traffic-received b').inner_text()=='8.00 MiB'
+          and page.locator('.traffic-sent b').inner_text()=='3.00 MiB','Filtered headline and footer use only Internet data')
     check(state(page,'chartDebug')[0]['points'][-1]['v']==1250000 and state(page,'current.layout.widget.internetOnly'),
           'Filtered trace uses raw public-peer bytes and choice is stored in the workspace')
     page.evaluate("""()=>window.__pulseview.bridge.emit('metrics',{timestamp:Date.now(),values:{
@@ -275,6 +278,68 @@ with sync_playwright() as pw:
     page.locator('#apply-widget').click();settle(page)
     check(page.locator('.read-value').inner_text()=='720.00 Mbps' and page.locator('.write-value').inner_text()=='640.00 Mbps',
           'Switching back restores the original network pair')
+    # Rate samples measure the preceding interval. Drag the middle half of
+    # 20 seconds at 1 MiB/s down and 256 KiB/s up, independent of display units.
+    single(page,{'type':'network','metric':'net.download','unit':'Mbps','internetOnly':True,'historySeconds':20})
+    page.evaluate("""()=>{
+        const p=window.__pulseview;p.store.clear();
+        window.sampleTraffic=(t,n)=>p.bridge.emit('metrics',{timestamp:t,internetSeconds:1,values:{
+            'net.internet.download':2**20,'net.internet.upload':2**18,
+            'net.internet.received':n*2**20,'net.internet.sent':n*2**18}});
+        const now=Date.now();
+        for(let i=0;i<=20;i++)sampleTraffic(now-1000*(20-i),i+60);
+    }""");settle(page)
+    canvas=page.locator('.pane canvas').first
+    plot=state(page,'chartDebug')[0]['plot'];box=canvas.bounding_box()
+    def at(f): return round(box['x']+plot['x']+plot['width']*f)
+    y=round(box['y']+plot['y']+.45*plot['height'])
+    def band(f):
+        return canvas.evaluate("""(c,f)=>{const p=window.__pulseview.state.chartDebug[0].plot;
+          return c.getContext('2d').getImageData(p.x+f*p.width,p.y+9,1,1).data[3]}""",f)
+    before=[band(f) for f in [.15,.37,.69]]
+    page.mouse.move(at(.75),y);page.mouse.down(button='right')
+    page.mouse.move(at(.25),y,steps=6);settle(page)
+    selected=page.locator('.traffic-range')
+    check(selected.is_visible() and not page.locator('.context-menu').count(),'Reverse right-drag previews totals without opening the menu')
+    page.mouse.up(button='right');settle(page)
+    check(band(.37)>before[1] and band(.69)>before[2] and band(.15)==before[0],
+          'Highlight covers only the selected Canvas interval')
+    check(abs(float(page.locator('.range-down').inner_text().split()[1])-10)<.08
+          and abs(float(page.locator('.range-up').inner_text().split()[1])-2.5)<.03
+          and not page.locator('.range-gap').is_visible(),'Selected download and upload are byte volumes, including fractional samples')
+    check(abs(selected.bounding_box()['x']+selected.bounding_box()['width']/2-(box['x']+box['width']/2))<1,
+          'Selected volumes are centered between lifetime totals')
+    text=selected.inner_text()
+    shot(page,'internet-range.png')
+    page.evaluate("""()=>{for(let i=1;i<=4;i++)sampleTraffic(window.__pulseview.store.lastTime+1000,80+i)}""");settle(page)
+    check(band(.15)>before[0] and band(.69)==before[2] and selected.inner_text()==text
+          and page.locator('.traffic-received b').inner_text()=='84.00 MiB',
+          'Selected time moves left while live totals advance and selected bytes stay fixed')
+    page.evaluate("""()=>window.__pulseview.bridge.emit('catalog',{metrics:[
+        {id:'net.internet.download',available:true,unit:'B/s',device:'Refreshed'}]})""");settle(page)
+    check(selected.is_visible() and selected.inner_text()==text,'Catalog refresh preserves the measured interval')
+    page.mouse.click(at(.4),y,button='right');settle(page)
+    check(page.get_by_role('menuitem',name='Widget settings',exact=True).is_visible(),'A stationary right click still opens the pane menu')
+    page.keyboard.press('Escape');page.keyboard.press('Escape');settle(page)
+    check(selected.is_hidden() and not page.locator('.context-menu').count(),'Escape clears the time selection after closing the menu')
+    page.mouse.move(at(.1),y);page.mouse.down(button='right');page.mouse.move(at(1.05),y,steps=5);page.mouse.up(button='right');settle(page)
+    check(selected.is_visible() and not page.locator('.context-menu').count(),'Forward drag clamps at the edge and releases outside the chart')
+    page.evaluate("""()=>sampleTraffic(window.__pulseview.store.lastTime+21000,85)""");settle(page)
+    check(selected.is_hidden(),'The highlight and its readout expire together when the interval leaves the view')
+    page.evaluate("""async ()=>{
+        const p=window.__pulseview;
+        await p.loadPreset({...p.state.current,settings:{...p.state.settings,timeCompression:true,compressStart:.25,compressFactor:4}});
+        p.store.clear();const t=Date.now();
+        for(let i=0;i<=20;i++)sampleTraffic(t-1000*(20-i),60+i);
+    }""");settle(page)
+    plot=state(page,'chartDebug')[0]['plot'];box=canvas.bounding_box()
+    page.mouse.move(at(.25),y);page.mouse.down(button='right');page.mouse.move(at(.75),y,steps=6)
+    page.mouse.up(button='right');settle(page)
+    # For this warp age(.75) - age(.25) = 1 / 2.125.
+    check(abs(float(page.locator('.range-down').inner_text().split()[1])-20/2.125)<.08,
+          'Compressed selection uses the inverse time axis instead of screen distance')
+    selected.click();settle(page)
+    check(selected.is_hidden(),'Clicking the centered readout clears only the interval')
     # Intercept native-only actions without replacing the browser clipboard or restarting the test process.
     page.evaluate("""()=>{
         const b=window.__pulseview.bridge, call=b.call.bind(b);

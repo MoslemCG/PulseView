@@ -76,6 +76,11 @@ int main(){
     packet(42,relay,real,120);
     window.Add(sum);
     require(!window.MissingTransport()&&window.sent+window.received==120,"VPN transport counted twice");
+    InternetUsage usage;
+    require(!usage.measured && usage.Record(window) && usage.measured, "first filtered interval missing");
+    require(!usage.Record({0,0,true,false}), "unavailable interval counted");
+    require(usage.Record({}) && usage.Record({23,42}), "idle or valid interval rejected");
+    require(usage.received==(direction?143:23) && usage.sent==(direction?42:162), "wrong cumulative filtered totals");
     packet(10,web,real,40);
     packet(10,real,relay,35);
     require((direction?sum.received:sum.sent)==195,"split tunnel or outgoing proxy path lost");

@@ -216,7 +216,7 @@ function renderNode(n) {
     }
     const content = $('.pane-content', pane);
     if (w) {
-        const view = new WidgetView(content, w, store, catalog);
+        const view = new WidgetView(content, n.widget, store, catalog, (x, y) => paneMenu(n.id, x, y));
         view.sampleSeconds = settings.refreshSeconds;
         views.push(view);
         content.addEventListener('dblclick', e => { if (e.button === 0 && !e.altKey && settings.focusOnChartClick && !e.target.closest('button,input,select'))
@@ -457,7 +457,7 @@ function showWidgetSettings(id) {
     const colorKeys = ['auto', 'gpu', 'vram', 'cpu', 'ram', 'net', 'upload', 'copy'];
     showModal('Widget settings', titleFor(id), `<form id="widget-form" class="form-grid">
  <label class="full">Custom title<input name="title" maxlength="100" value="${esc(w.title)}" placeholder="Automatic metric name"></label>
- ${w.type === 'network' ? `<label class="full">Traffic<select name="traffic">${options([['interface', 'Network · include LAN'], ['internet', 'Internet only · exclude LAN']], w.internetOnly ? 'internet' : 'interface')}</select><small class="field-hint">Internet counts public TCP/UDP on physical adapters, skipping virtual VPN copies. LAN proxies and other protocols may be missed. Requires Windows tracing permission.</small></label>` : ''}
+ ${w.type === 'network' ? `<label class="full">Traffic<select name="traffic">${options([['interface', 'Network · include LAN'], ['internet', 'Internet only · exclude LAN']], w.internetOnly ? 'internet' : 'interface')}</select><small class="field-hint">Right-drag in the plot to measure a time range. Internet totals count public TCP/UDP on physical adapters while monitoring this session. LAN proxies and other protocols may be missed. Requires Windows tracing permission.</small></label>` : ''}
  <label>Visualization<select name="chart">${options([['area', 'Gradient area'], ['line', 'Line'], ['bars', 'Bars'], ['meter', 'Meter + line'], ['number', 'Number only']], w.chart)}</select></label>
  <label>History (seconds · 0 = app setting)<input name="historySeconds" type="number" min="0" max="3600" value="${w.historySeconds}"></label>
  <label>Color token<select name="color">${options(colorKeys.map(c => [c, c === 'auto' ? 'Automatic / theme' : c.toUpperCase()]), w.color)}</select></label>
@@ -756,11 +756,15 @@ function updateStatus() {
 document.addEventListener('keydown', withErrors(async (e) => {
     const editing = e.target.closest('input,textarea,select,[contenteditable=true]');
     if (e.key === 'Escape') {
+        const menuOpen = !!$('.context-menu');
         closeMenu();
         if (modal.open) {
             modal.close();
             return;
         }
+        if (menuOpen) return;
+        const active = views.find(v => v.el.parentElement.dataset.pane === selected);
+        if (active?.charts[0]?.traffic?.clear()) return;
         if (settings.chromeHidden) { setChromeHidden(false); return; }
         if (focused) {
             focused = null;

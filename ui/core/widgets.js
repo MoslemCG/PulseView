@@ -3,6 +3,7 @@ import { reading, readingText, formatText, esc, $, clamp } from './util.js';
 import { icon } from './icons.js';
 import { safeWidget } from './catalog.js';
 import { loadLevel, mixColor } from './chart-model.js';
+import { TrafficSelection } from './traffic.js';
 /** App-wide time axis. A widget's own history wins; 0 follows normal/compressed history. */
 let timeView = { compressed: false, normal: 120, compressedSeconds: 600, start: .25, factor: 4 };
 export function setTimeView(v) { timeView = { ...timeView, ...v }; }
@@ -20,7 +21,7 @@ export function requiredMetrics(w, catalog) {
     if (w.type === 'comparison')
         return w.metrics;
     if (w.type === 'network' && w.internetOnly === true)
-        return ['net.internet.download', 'net.internet.upload'];
+        return ['net.internet.download', 'net.internet.upload', 'net.internet.received', 'net.internet.sent'];
     if (w.type === 'network')
         return w.metrics?.length >= 2 ? w.metrics.slice(0, 2) : ['net.download', 'net.upload', 'net.received', 'net.sent'];
     if (w.type === 'disk')
@@ -29,7 +30,28 @@ export function requiredMetrics(w, catalog) {
     return [w.metric, ...extra];
 }
 export class WidgetView {
-    constructor(container, w, store, catalog) { this.el = container; this.w = safeWidget(w); this.store = store; this.catalog = catalog; this.charts = []; this.lastDraw = 0; this.build(); }
+    constructor(container, w, store, catalog, openMenu) {
+        this.el = container; this.w = safeWidget(w); this.store = store; this.catalog = catalog;
+        this.charts = []; this.lastDraw = 0; this.build();
+        if (this.w.type === 'network') {
+            const [down, up] = requiredMetrics(this.w, catalog);
+            if (down.startsWith('net.') && down.endsWith('.download') && up === down.replace(/\.download$/, '.upload'))
+                this.buildTraffic(down.slice(0, -'.download'.length), openMenu, w);
+        }
+    }
+    buildTraffic(prefix, openMenu, widget) {
+        const footer = $('.widget-footer', this.el) || this.el.appendChild(document.createElement('div'));
+        footer.className = 'widget-footer traffic-footer';
+        const total = (key, label) => this.w.stats ? `<span class="traffic-${key}"><span>${label}</span><b>—</b></span>` : '';
+        footer.innerHTML = total('received', 'Received')
+            + '<button class="traffic-range" hidden type="button" aria-label="Clear selected traffic interval"><span class="range-down"></span><span class="range-up"></span><span class="range-gap" hidden>*</span><span aria-hidden="true">×</span></button>'
+            + total('sent', 'Sent');
+        const hint = prefix === 'net.internet' ? 'Internet traffic measured during this app session' : 'Interface totals';
+        footer.title = hint + ' · Right-drag inside the plot to measure an interval';
+        const chart = this.charts[0];
+        this.trafficPrefix = prefix;
+        chart.traffic = new TrafficSelection(chart, $('.traffic-range', footer), openMenu, widget);
+    }
     build() {
         const w = this.w;
         if (w.type === 'cores') {
@@ -130,8 +152,11 @@ export class WidgetView {
             legend.innerHTML = w.legend && comparison ? `${normalized ? '<span class="normalization-label" title="Each series divided by its capacity, or its peak in this visible history window">Normalized %</span>' : ''}${lines.map(l => `<span title="${esc(this.descriptor(l.id).source)}"><i style="background:${l.color}"></i>${esc(this.descriptor(l.id).label)} ${comparison ? `<b>${esc(ft(l.id))}</b>` : ''}</span>`).join('')}` : '';
             this.charts[0].update(lines, this.options(first, { max: normalized ? 100 : (w.scale === 'fixed' ? w.fixedMax : first.unit === '%' ? 100 : null), unitStyle: w.unit, normalized }));
             const footer = $('.widget-footer', this.el);
-            if (w.type === 'network' && w.internetOnly) {
-                if (footer) footer.innerHTML = '<span>Physical TCP/UDP</span><span>LAN excluded</span>';
+            if (this.trafficPrefix) {
+                if (w.stats) {
+                    $('.traffic-received b', footer).textContent = ft(this.trafficPrefix + '.received', 'auto');
+                    $('.traffic-sent b', footer).textContent = ft(this.trafficPrefix + '.sent', 'auto');
+                }
                 return;
             }
             if (footer) {
