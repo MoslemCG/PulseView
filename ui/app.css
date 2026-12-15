@@ -474,6 +474,44 @@ kbd {
 .pane-tools .pane-grip {
   cursor:grab
 }
+.lan-toggle {
+  flex:none;
+  padding:2px 3px;
+  gap:5px;
+  font:500 10px/14px "Segoe UI",sans-serif;
+  color:var(--muted);
+  border-radius:4px
+}
+.lan-toggle i {
+  display:flex;
+  align-items:center;
+  width:22px;
+  height:12px;
+  padding:2px;
+  border-radius:9px;
+  background:var(--faint)
+}
+.lan-toggle i::after {
+  content:"";
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  background:var(--panel)
+}
+.lan-toggle[aria-checked=true] { color:var(--text) }
+.lan-toggle[aria-checked=true] i { justify-content:flex-end; background:var(--net) }
+.pane-header:has(.lan-toggle) .pane-title { max-width:calc(100cqw - 160px) }
+@container (max-width: 280px) {
+  .pane-header:has(.lan-toggle) .pane-device { display:none }
+}
+@container (max-width: 210px) {
+  .lan-toggle span { display:none }
+  .pane-header:has(.lan-toggle) .pane-title { max-width:calc(100cqw - 90px) }
+}
+@container (max-width: 146px) {
+  .pane-header:has(.lan-toggle) .pane-icon { display:none }
+  .pane-header:has(.lan-toggle) .pane-title { max-width:calc(100cqw - 68px) }
+}
 .pane-content {
   flex:1;
   min-width:0;

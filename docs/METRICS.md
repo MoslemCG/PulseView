@@ -55,6 +55,8 @@ Download/upload are interface receive/transmit rates. They can include LAN traff
 
 ### Internet only
 
+Use the **Exclude LAN** switch at the top of a Network or Internet pane to change the traffic setting for that pane. The switch remains visible in Charts-only mode. Unlock the layout before changing widget settings.
+
 In the Network pane, right-click → Widget settings → Traffic → Internet only · exclude LAN → Apply. The optional schema-v1 widget flag `internetOnly` defaults to false. Switching back restores the original series. Rates use `net.internet.download` and `net.internet.upload`. Received and Sent use `net.internet.received` and `net.internet.sent`, accumulated from complete filtered measurement intervals. These counters survive history trimming, pauses and switching views. They reset when PulseView restarts. Time spent paused, unsubscribed or without usable measurements is excluded.
 
 These are estimated public-peer TCP/UDP rates on active physical adapters. A real-time `Microsoft-Windows-Kernel-Network` ETW session uses the event ID for direction. Either address field can hold the peer. The opposite endpoint must match a local address on an up hardware interface. Private, shared carrier, loopback, link-local, multicast, directly connected physical subnets, the machine's own addresses and selected reserved ranges are excluded. The filter handles IPv4, mapped IPv4 and global unicast IPv6.
@@ -66,6 +68,8 @@ These are estimates of visible transport traffic. A proxy on a different LAN mac
 The collector starts only on an explicit subscription, stops on pause, unsubscribe or orderly shutdown, and never opens a trace file. It keeps local prefix information and aggregated byte counts in memory. Remote addresses, process identities and packet contents are never stored or sent to the UI. Counts use 50 ms monotonic time buckets and lag by about 1.25 seconds for Windows event delivery. Startup, lost events and access failures can leave readings unavailable. Windows tracing permission is required (typically an administrator or Performance Log Users account). PulseView never requests elevation or changes group membership. If Windows denies access, the pane shows an explanation and no interface traffic is substituted.
 
 ### Measuring an interval
+
+The chart displays the selected duration in minutes and seconds at the top of the highlighted band, rounded to the nearest second. The label stays centered on the visible portion as the graph moves. It continues to describe the full interval until the selection expires.
 
 Right-drag horizontally inside a Network or Internet plot. The center readout shows bytes downloaded and uploaded over that time range. The selection follows the same timestamps as history moves and expires when the entire interval leaves the plot. Click the readout or press Escape to clear it. A regular right-click opens the menu.
 

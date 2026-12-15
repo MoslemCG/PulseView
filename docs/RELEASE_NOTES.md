@@ -1,8 +1,7 @@
-# PulseView 1.3.0
+# PulseView 1.3.1
 
-- **Internet only** now shows the total bytes received and sent while Internet monitoring is active. Totals exclude LAN traffic and reset on app restart.
-- **Right-drag inside a Network or Internet plot** to highlight an interval. Download and upload volumes appear between the totals. The interval moves with live data. Partial samples at its edges are estimated and an asterisk marks gaps.
-- Click the selected volumes or press Escape to clear. A regular right-click still opens the pane menu.
+- Switch **Exclude LAN** on in the Network pane header to see Internet traffic. Switch it off to return to the original network series. The switch is also available in Charts-only mode.
+- Right-drag inside the plot to see the duration at the top of the selected interval, for example `1m28s`. The time label moves with the highlight and the footer shows both transfer volumes.
 
 The Internet view estimates public TCP/UDP traffic on physical adapters and skips virtual VPN copies. It requires Windows tracing permission and has about 1.25 seconds of delay. Proxies on other LAN devices and tunnels without visible TCP/UDP traffic can produce incomplete readings.
 

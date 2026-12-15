@@ -1,4 +1,11 @@
-import { readingText } from './util.js';
+import { clamp, readingText } from './util.js';
+
+export function rangeDuration(milliseconds) {
+    const seconds = Math.round(milliseconds / 1000);
+    if (!seconds) return '<1s';
+    const m = Math.floor(seconds / 60), s = seconds % 60;
+    return (m ? m + 'm' : '') + (s ? s + 's' : '');
+}
 
 // Use the original measurement windows, never rendered pixels or decimated
 // vertices. Only the two edges of an interval need fractional attribution.
@@ -88,6 +95,34 @@ export class TrafficSelection {
         this.drag = this.range = null;
         this.chart.schedule();
         return true;
+    }
+    drawDuration(ctx, plot, X, read) {
+        const r = this.range;
+        if (!r || plot.width < 18 || plot.height < 18) return;
+        // Center the label on the visible band, including on compressed axes.
+        // Its duration always describes the entire selection, like the totals.
+        const label = rangeDuration(r.end - r.start);
+        const middle = (X(r.start) + X(r.end)) / 2;
+        ctx.save();
+        ctx.font = '600 11px "Segoe UI", sans-serif';
+        const width = Math.min(plot.width - 2, Math.ceil(ctx.measureText(label).width) + 10);
+        const left = Math.round(clamp(middle - width / 2, plot.x + 1, plot.x + plot.width - width - 1));
+        const top = plot.y + 2;
+        ctx.beginPath();
+        ctx.roundRect(left + .5, top + .5, width - 1, 15, 4);
+        ctx.fillStyle = read('panel', '#0a1625');
+        ctx.fill();
+        ctx.strokeStyle = read('accent', '#42baff');
+        ctx.globalAlpha = .5;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = read('text', '#e6edf8');
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, left + width / 2, top + 8, width - 8);
+        ctx.restore();
+        return { left, right: left + width, bottom: top + 16 };
     }
     draw(ctx, plot, X, color) {
         if (this.range && (this.range.end <= plot.start || this.range.start > plot.end)) this.range = null;

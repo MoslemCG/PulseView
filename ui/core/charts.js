@@ -194,8 +194,9 @@ export class Chart {
             ctx.fillStyle = read('muted', '#839db8'); ctx.font = '11px "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
             ctx.fillText(opt.emptyLabel || 'Waiting for samples', margin.l + pw / 2, margin.t + ph / 2, pw - 8);
         }
+        const duration = this.traffic?.drawDuration(ctx, this.plot, X, read);
         if (this.pointer && opt.tooltip !== false && this.pointer.x >= margin.l && this.pointer.x <= right && this.pointer.y >= margin.t && this.pointer.y <= bottom) {
-            this.inspect({ ctx, opt, visible, read, start, X, Y, T, margin, pw, ph });
+            this.inspect({ ctx, opt, visible, read, start, X, Y, T, margin, pw, ph, duration });
         } else this.hideTooltip();
     }
     /** Recorded sample of the series nearest the pointer, or null over a gap. */
@@ -232,9 +233,12 @@ export class Chart {
         // Value sits just above the point; below it when the plot's top edge leaves no room.
         const mini = !!opt.mini, size = mini ? 9 : 11, gap = 6;
         ctx.font = `600 ${size}px "Segoe UI", sans-serif`;
-        const tw = ctx.measureText(label).width, below = y - gap - size < margin.t;
+        const tw = ctx.measureText(label).width;
         const lx = clamp(x, margin.l + tw / 2 + 1, Math.max(margin.l + tw / 2 + 1, margin.l + pw - tw / 2 - 1));
-        const ly = below ? y + gap : y - gap;
+        const labelTop = g.duration && lx + tw / 2 > g.duration.left && lx - tw / 2 < g.duration.right
+            ? g.duration.bottom + 2 : margin.t;
+        const below = y - gap - size < labelTop;
+        const ly = below ? Math.max(y + gap, labelTop) : y - gap;
         ctx.textAlign = 'center'; ctx.textBaseline = below ? 'top' : 'bottom'; ctx.lineJoin = 'round';
         ctx.lineWidth = 3; ctx.strokeStyle = read('chart-tooltip-bg', read('panel', '#0a1625')); ctx.strokeText(label, lx, ly);
         ctx.fillStyle = color; ctx.fillText(label, lx, ly);

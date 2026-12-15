@@ -278,6 +278,21 @@ with sync_playwright() as pw:
     page.locator('#apply-widget').click();settle(page)
     check(page.locator('.read-value').inner_text()=='720.00 Mbps' and page.locator('.write-value').inner_text()=='640.00 Mbps',
           'Switching back restores the original network pair')
+    switch=page.get_by_role('switch',name='Exclude LAN')
+    check(switch.get_attribute('aria-checked')=='false','Header switch follows the saved traffic setting')
+    page.locator('.pane-title').dblclick();settle(page)
+    switch.click();settle(page)
+    check(switch.get_attribute('aria-checked')=='true' and state(page,'current.layout.widget.internetOnly')
+          and state(page,'focused')=='test-leaf' and page.locator('.pane-title').inner_text()=='Internet',
+          'One click excludes LAN without leaving the focused pane')
+    page.evaluate("window.__pulseview.showWidgetSettings('test-leaf')")
+    check(page.input_value('select[name=traffic]')=='internet','Widget settings reflect the header switch')
+    page.keyboard.press('Escape');settle(page)
+    switch.press('Space');settle(page)
+    check(switch.get_attribute('aria-checked')=='false' and page.locator('.read-value').inner_text()=='720.00 Mbps'
+          and state(page,'current.layout.widget.metrics')==['net.download','net.upload'] and state(page,'paused'),
+          'Keyboard switch restores the original pair without toggling sampling')
+    page.keyboard.press('Escape');settle(page)
     # Rate samples measure the preceding interval. Drag the middle half of
     # 20 seconds at 1 MiB/s down and 256 KiB/s up, independent of display units.
     single(page,{'type':'network','metric':'net.download','unit':'Mbps','internetOnly':True,'historySeconds':20})
@@ -290,6 +305,16 @@ with sync_playwright() as pw:
         for(let i=0;i<=20;i++)sampleTraffic(now-1000*(20-i),i+60);
     }""");settle(page)
     canvas=page.locator('.pane canvas').first
+    # Observe the actual duration text drawn during drag, after scrolling and on clear.
+    canvas.evaluate("""c=>{
+        const ctx=c.getContext('2d'), fill=ctx.fillText.bind(ctx), clear=ctx.clearRect.bind(ctx);
+        ctx.clearRect=(...args)=>{c.duration=null;clear(...args)};
+        ctx.fillText=(text,x,y,...rest)=>{
+            if (/^[0-9]+s$/.test(text)) c.duration={text,x,y};
+            fill(text,x,y,...rest)
+        };
+    }""")
+    def duration():return canvas.evaluate('c=>c.duration')
     plot=state(page,'chartDebug')[0]['plot'];box=canvas.bounding_box()
     def at(f): return round(box['x']+plot['x']+plot['width']*f)
     y=round(box['y']+plot['y']+.45*plot['height'])
@@ -301,6 +326,9 @@ with sync_playwright() as pw:
     page.mouse.move(at(.25),y,steps=6);settle(page)
     selected=page.locator('.traffic-range')
     check(selected.is_visible() and not page.locator('.context-menu').count(),'Reverse right-drag previews totals without opening the menu')
+    label=duration()
+    check(label and label['text']=='10s' and abs(label['x']-plot['x']-.5*plot['width'])<1.5
+          and 0<label['y']-plot['y']<16,'Duration is centered at the top of the selected band while dragging')
     page.mouse.up(button='right');settle(page)
     check(band(.37)>before[1] and band(.69)>before[2] and band(.15)==before[0],
           'Highlight covers only the selected Canvas interval')
@@ -315,13 +343,15 @@ with sync_playwright() as pw:
     check(band(.15)>before[0] and band(.69)==before[2] and selected.inner_text()==text
           and page.locator('.traffic-received b').inner_text()=='84.00 MiB',
           'Selected time moves left while live totals advance and selected bytes stay fixed')
+    check(duration()['text']=='10s' and abs(duration()['x']-plot['x']-.3*plot['width'])<1.5,
+          'Duration follows the highlighted interval without counting down')
     page.evaluate("""()=>window.__pulseview.bridge.emit('catalog',{metrics:[
         {id:'net.internet.download',available:true,unit:'B/s',device:'Refreshed'}]})""");settle(page)
     check(selected.is_visible() and selected.inner_text()==text,'Catalog refresh preserves the measured interval')
     page.mouse.click(at(.4),y,button='right');settle(page)
     check(page.get_by_role('menuitem',name='Widget settings',exact=True).is_visible(),'A stationary right click still opens the pane menu')
     page.keyboard.press('Escape');page.keyboard.press('Escape');settle(page)
-    check(selected.is_hidden() and not page.locator('.context-menu').count(),'Escape clears the time selection after closing the menu')
+    check(selected.is_hidden() and not duration() and not page.locator('.context-menu').count(),'Escape clears the time selection after closing the menu')
     page.mouse.move(at(.1),y);page.mouse.down(button='right');page.mouse.move(at(1.05),y,steps=5);page.mouse.up(button='right');settle(page)
     check(selected.is_visible() and not page.locator('.context-menu').count(),'Forward drag clamps at the edge and releases outside the chart')
     page.evaluate("""()=>sampleTraffic(window.__pulseview.store.lastTime+21000,85)""");settle(page)

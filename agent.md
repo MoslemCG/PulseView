@@ -1,6 +1,6 @@
 # PulseView — mandatory handoff for coding agents
 
-Distribution update (16 December 2026). The current source version is 1.3.0, defined by
+Distribution update (16 December 2026). The current source version is 1.3.1, defined by
 `package.json`. Run `node scripts/sync-version.mjs` after a version change;
 `ui/core/version.js` is intentionally committed for builds without Node. CMake
 generates the native version/header from the same value. Footer and About show it.

@@ -4,7 +4,7 @@ import {leaf,split,leaves,find,parent,groupRoot,equalizeGroup,divide,remove,swap
 import {makeWidget,safeWidget,BASE_METRICS,metricMap} from '../ui/core/catalog.js';
 import {builtins,firstSession,cleanSettings} from '../ui/core/presets.js';
 import {HistoryStore} from '../ui/core/history.js';
-import {rangeBytes} from '../ui/core/traffic.js';
+import {rangeBytes,rangeDuration} from '../ui/core/traffic.js';
 import {format,formatText,esc} from '../ui/core/util.js';
 import {niceMax,decimate,rgba,axisLabel} from '../ui/core/charts.js';
 import {demoCatalog,demoSample} from '../ui/core/demo.js';
@@ -72,6 +72,10 @@ test('Internet is explicit, uses separate histories and preserves the network pa
         assert.deepEqual(w.metrics,metrics);
     }
     assert.deepEqual(requiredMetrics(original,metricMap()),['net.download','net.upload','net.received','net.sent']);
+});
+test('traffic duration rounds once before converting to compact minutes and seconds',()=>{
+    for (const [ms,text] of [[250,'<1s'],[7999,'8s'],[59999,'1m'],[88000,'1m28s'],[3552000,'59m12s'],[3600000,'60m']])
+        assert.equal(rangeDuration(ms),text);
 });
 test('selected traffic uses sample durations, clips edges and preserves exact filtered totals',()=>{
     const h=new HistoryStore(), id='net.internet.download';

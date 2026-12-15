@@ -1,5 +1,10 @@
 # PulseView source changelog
 
+## 1.3.1 — 16 December 2026
+
+- Added an **Exclude LAN** switch to the Network and Internet pane header.
+- Centered a compact duration above the selected interval on the live chart.
+
 ## 1.3.0 — 16 December 2026
 
 - Restored Received and Sent in the Internet pane using filtered session byte counts.

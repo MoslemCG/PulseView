@@ -1,5 +1,19 @@
 # PulseView test report
 
+## Version 1.3.1 local checks — 16 December 2026
+
+The MSVC Release build, portable packaging, two Windows CTest cases, portable
+CTest, syntax checks, 78 Node tests and 26 + 113 browser checks passed.
+Tests covered duration formatting, label position during a drag and after a
+live update, switching the LAN filter from the header and restoring the
+previous adapter and series.
+
+In an isolated Windows WebView2 run, the 8s label moved with the highlighted
+interval while the selected volumes stayed fixed. Switching the filter on
+showed the Windows tracing permission message under the standard account.
+Switching it off restored live interface rates. Filtered chart layout and
+the 1m28s label were inspected with replayed Internet readings.
+
 ## Version 1.3.0 local checks — 16 December 2026
 
 The MSVC Release build, portable packaging, two Windows CTest cases, portable

@@ -205,6 +205,28 @@ function renderNode(n) {
     $('.pane-grip', pane).addEventListener('pointerdown', e => startSwap(e, n.id));
     if (settings.layoutLocked)
         $('.pane-grip', pane).disabled = true;
+    if (w?.type === 'network') {
+        if (w.internetOnly && device) $('.pane-device', pane).textContent = 'Physical adapters';
+        const toggle = document.createElement('button');
+        toggle.className = 'lan-toggle';
+        toggle.type = 'button';
+        toggle.setAttribute('role', 'switch');
+        toggle.setAttribute('aria-checked', String(w.internetOnly));
+        toggle.setAttribute('aria-label', 'Exclude LAN');
+        toggle.title = settings.layoutLocked ? 'Unlock the layout to change traffic mode'
+            : w.internetOnly ? 'Internet only · Click to include LAN' : 'Network including LAN · Click to exclude LAN';
+        toggle.disabled = settings.layoutLocked;
+        toggle.innerHTML = '<span>Exclude LAN</span><i aria-hidden="true"></i>';
+        toggle.onclick = e => {
+            undo.push(current.layout);
+            n.widget = { ...n.widget, internetOnly: !w.internetOnly };
+            selected = n.id;
+            markDirty();
+            render();
+            if (!e.detail) $('.pane.selected .lan-toggle', root)?.focus({ preventScroll: true });
+        };
+        $('.pane-header', pane).append(toggle);
+    }
     const columns = $('[data-grid]', pane);
     if (columns) {
         const setColumns = value => mutate(t => { const leaf = find(t, n.id); leaf.widget = safeWidget({ ...leaf.widget, coreColumns: value }); return t; });
@@ -772,7 +794,7 @@ document.addEventListener('keydown', withErrors(async (e) => {
         }
         return;
     }
-    if (editing || modal.open)
+    if (editing || modal.open || (e.target.closest('.lan-toggle,.traffic-range') && (e.key === 'Enter' || e.code === 'Space')))
         return;
     // Physical key, so shortcuts work on non-Latin layouts (Persian Ctrl+S reports key 'س').
     const letter = /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
